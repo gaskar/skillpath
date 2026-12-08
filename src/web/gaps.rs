@@ -5,7 +5,7 @@ use leptos_router::hooks::use_query_map;
 use serde::{Deserialize, Serialize};
 
 use super::profile::ServerError;
-use super::{Flash, created_alert};
+use super::{Flash, Notice, Source, created_alert};
 use crate::app::{Actions, Nav, Shell};
 use crate::ui::{
     Alert, Badge, Button, ButtonSize, ButtonVariant, Card, Icon, NodeChip, SourceBadge,
@@ -45,6 +45,24 @@ pub struct GapOption {
     pub label: String,
 }
 
+/// One skill the agent proposed for a free-text goal.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GoalRow {
+    /// `skill:<id>`, the value the "Add as gap" form posts.
+    pub value: String,
+    /// The graph name, or `None` when the id is not in the skill graph.
+    pub name: Option<String>,
+}
+
+/// The "Skills for your goal" card (REQ-49): proposed graph skills that are neither gaps
+/// nor known, and ids absent from the graph, flagged and with no add control (REQ-26).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GoalCard {
+    pub rows: Vec<GoalRow>,
+    pub source: Source,
+    pub notice: Option<Notice>,
+}
+
 /// Everything the gaps page renders below the shell.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GapsPageData {
@@ -56,6 +74,8 @@ pub struct GapsPageData {
     pub rows: Vec<GapRow>,
     pub concept_options: Vec<GapOption>,
     pub skill_options: Vec<GapOption>,
+    /// Shown for Role and Project goals while the agent is on.
+    pub goal_card: Option<GoalCard>,
 }
 
 #[cfg(feature = "ssr")]
@@ -64,16 +84,49 @@ mod server {
 
     use std::collections::BTreeSet;
 
-    use super::{GapOption, GapRow, GapsPageData};
+    use super::{GapOption, GapRow, GapsPageData, GoalCard, GoalRow};
     use crate::gap::{Gap, PlanError, covered_by, goal_node, head_start};
     use crate::graph::{SkillGraph, SkillId};
     use crate::path::PathEdit;
-    use crate::profile::Profile;
+    use crate::profile::{Goal, Profile};
     use crate::transfer;
     use crate::web::kind_badge;
     use crate::web::server::{
         AppError, AppState, Commit, Selected, commit_version, goal_label, reload_history,
+        tutor_context,
     };
+
+    /// Asks the Tutor for graph skills for a Role or Project goal. `None` for a Stack goal or
+    /// with the agent off. Proposals only become gaps through the `add_gap` form (INV-1).
+    async fn goal_card(state: &AppState, sel: &Selected) -> Result<Option<GoalCard>, AppError> {
+        let text = match &sel.profile.goal {
+            Goal::Role(text) | Goal::Project(text) => text,
+            Goal::Stack(_) => return Ok(None),
+        };
+        let ctx = tutor_context(state, sel, state.db.load_evidence(sel.id).await?);
+        let Some(suggestion) = state.tutor.suggest_goal(&ctx, text).await else {
+            return Ok(None);
+        };
+        let gaps = &sel.history.current().gaps;
+        let mut rows: Vec<GoalRow> = suggestion
+            .known
+            .iter()
+            .filter(|id| !gaps.contains(&Gap::Skill(**id)) && !sel.profile.knows(**id))
+            .map(|id| GoalRow {
+                value: Gap::Skill(*id).to_string(),
+                name: Some(state.graph.name(*id)),
+            })
+            .collect();
+        rows.extend(suggestion.unknown.iter().map(|id| GoalRow {
+            value: format!("skill:{id}"),
+            name: None,
+        }));
+        Ok(Some(GoalCard {
+            rows,
+            source: suggestion.source,
+            notice: suggestion.notice,
+        }))
+    }
 
     /// Parses a gap form value, `skill:<id>` or `concept:<key>`, checked against the graph
     /// and the transfer table.
@@ -130,7 +183,7 @@ mod server {
         Ok((titles, covered_from))
     }
 
-    pub fn page_data(state: &AppState, sel: &Selected) -> Result<GapsPageData, AppError> {
+    pub async fn page_data(state: &AppState, sel: &Selected) -> Result<GapsPageData, AppError> {
         let graph = &state.graph;
         let current = sel.history.current();
         let rows = current
@@ -178,6 +231,7 @@ mod server {
             rows,
             concept_options,
             skill_options,
+            goal_card: goal_card(state, sel).await?,
         })
     }
 
@@ -226,7 +280,7 @@ pub async fn gaps_page() -> Result<GapsPageData, ServerFnError> {
     async {
         let state = state()?;
         let sel = selected(&state).await?;
-        server::page_data(&state, &sel)
+        server::page_data(&state, &sel).await
     }
     .await
     .map_err(internal)
@@ -298,7 +352,9 @@ fn GapsBody(page: GapsPageData, flash: Option<Flash>) -> impl IntoView {
         rows,
         concept_options,
         skill_options,
+        goal_card,
     } = page;
+    let goal_card = goal_card.map(|card| view! { <GoalCardView card=card/> });
     let summary = if total == 0 {
         view! {
             <p class="text-sm text-muted-foreground">
@@ -433,6 +489,7 @@ fn GapsBody(page: GapsPageData, flash: Option<Flash>) -> impl IntoView {
                     <div class="min-w-0 flex-1">{summary}</div>
                 </div>
             </Card>
+            {goal_card}
             <Card>
                 <div class="flex flex-wrap items-center gap-3 p-5 pb-3">
                     <h2 class="text-base font-semibold">{format!("{count} gaps")}</h2>
@@ -458,5 +515,79 @@ fn GapsBody(page: GapsPageData, flash: Option<Flash>) -> impl IntoView {
                 </ActionForm>
             </Card>
         </div>
+    }
+}
+
+/// The "Skills for your goal" card.
+#[component]
+fn GoalCardView(card: GoalCard) -> impl IntoView {
+    let actions = expect_context::<Actions>();
+    let GoalCard {
+        rows,
+        source,
+        notice,
+    } = card;
+    let body = if let Some(notice) = notice {
+        view! {
+            <div class="px-5 pb-5">
+                <Alert variant="warning">
+                    {notice.message()}
+                    " Add gaps from the skill graph below."
+                </Alert>
+            </div>
+        }
+        .into_any()
+    } else if rows.is_empty() {
+        view! {
+            <p class="px-5 pb-5 text-sm text-muted-foreground">
+                "Every proposed skill is already a gap or known."
+            </p>
+        }
+        .into_any()
+    } else {
+        let rows = rows
+            .into_iter()
+            .map(|row| match row.name {
+                Some(name) => {
+                    let label = format!("Add {name} as gap");
+                    view! {
+                        <li class="flex flex-wrap items-center gap-2 border-t px-5 py-2.5">
+                            <span class="text-sm font-medium">{name}</span>
+                            <NodeChip text=row.value.clone()/>
+                            <ActionForm action=actions.add_gap attr:class="ml-auto">
+                                <input type="hidden" name="gap" value=row.value/>
+                                <Button variant=ButtonVariant::Outline size=ButtonSize::Xs aria_label=label>
+                                    <Icon name="plus"/>
+                                    "Add as gap"
+                                </Button>
+                            </ActionForm>
+                        </li>
+                    }
+                    .into_any()
+                }
+                None => view! {
+                    <li class="flex flex-wrap items-center gap-2 border-t px-5 py-2.5">
+                        <NodeChip text=row.value/>
+                        <span class="text-xs text-warning">"Not in the skill graph."</span>
+                    </li>
+                }
+                .into_any(),
+            })
+            .collect_view();
+        view! { <ul>{rows}</ul> }.into_any()
+    };
+    view! {
+        <Card>
+            <div class="flex flex-wrap items-center gap-3 p-5 pb-3">
+                <div class="min-w-0 flex-1">
+                    <h2 class="text-base font-semibold">"Skills for your goal"</h2>
+                    <p class="text-xs text-muted-foreground">
+                        "Proposed by the Tutor from the skill graph. Nothing changes until you add one."
+                    </p>
+                </div>
+                <SourceBadge name=source.as_str()/>
+            </div>
+            {body}
+        </Card>
     }
 }

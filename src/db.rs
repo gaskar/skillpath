@@ -1,10 +1,11 @@
-//! SQLite storage for profiles, append-only path versions and the insert-only evidence log
-//! (decisions D5 and D6).
+//! SQLite storage for profiles, append-only path versions, the insert-only evidence log and
+//! the insert-only explanation reviews (decisions D5, D6 and D4).
 //!
 //! Queries are checked at runtime (`sqlx::query`, not `query!`), so a fresh clone builds
 //! with no `DATABASE_URL`. Migrations are embedded at compile time. Goals and gaps are
 //! stored as serde JSON text, and a stored version is rebuilt with [`PathVersion::build`].
 
+use std::collections::HashMap;
 use std::str::FromStr;
 
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
@@ -16,6 +17,7 @@ use crate::graph::{SkillGraph, SkillId};
 use crate::path::{PathHistory, PathVersion, StepKey};
 use crate::profile::{ClaimedSkill, Goal, Level, Profile, ProfileError};
 use crate::progress::{Evidence, Outcome};
+use crate::web::Source;
 
 /// A profile's row id.
 pub type ProfileId = i64;
@@ -45,12 +47,37 @@ pub struct ProfileSummary {
 }
 
 /// One stored check answer: the evidence the step states are derived from, plus what was
-/// answered (the option index) and the optional free-text explanation.
+/// answered (the option index), the optional free-text explanation, and the grade feedback
+/// with its source.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Answer {
+    /// The row id; ignored by [`Db::append_evidence`], which returns the new one.
+    pub id: i64,
     pub evidence: Evidence,
     pub choice: Option<u32>,
     pub note: Option<String>,
+    /// The multiple-choice feedback shown with the result. `None` on rows from before
+    /// story 4.
+    pub feedback: Option<String>,
+    pub source: Option<Source>,
+}
+
+/// Whether an explanation was graded or is waiting for a retry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReviewStatus {
+    Graded,
+    Pending,
+}
+
+/// One grading attempt of an explanation. The latest per evidence id is the one shown.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredReview {
+    pub evidence_id: i64,
+    pub status: ReviewStatus,
+    /// `sound`, `partial` or `wrong` for a graded review.
+    pub verdict: Option<String>,
+    pub feedback: Option<String>,
+    pub source: Option<Source>,
 }
 
 fn outcome_text(outcome: Outcome) -> &'static str {
@@ -249,11 +276,12 @@ impl Db {
         Ok(())
     }
 
-    /// Appends one answer to the profile's evidence log. Evidence rows are insert-only.
-    pub async fn append_evidence(&self, id: ProfileId, answer: &Answer) -> Result<(), DbError> {
-        sqlx::query(
-            "INSERT INTO evidence (profile_id, version, step, outcome, choice, note) \
-             VALUES (?, ?, ?, ?, ?, ?)",
+    /// Appends one answer to the profile's evidence log and returns its row id. Evidence
+    /// rows are insert-only.
+    pub async fn append_evidence(&self, id: ProfileId, answer: &Answer) -> Result<i64, DbError> {
+        let row_id: i64 = sqlx::query_scalar(
+            "INSERT INTO evidence (profile_id, version, step, outcome, choice, note, feedback, source) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
         )
         .bind(id)
         .bind(i64::from(answer.evidence.version))
@@ -261,15 +289,72 @@ impl Db {
         .bind(outcome_text(answer.evidence.outcome))
         .bind(answer.choice.map(i64::from))
         .bind(answer.note.as_deref())
+        .bind(answer.feedback.as_deref())
+        .bind(answer.source.map(Source::as_str))
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(row_id)
+    }
+
+    /// Appends one grading attempt of an explanation. Review rows are insert-only.
+    pub async fn append_review(&self, review: &StoredReview) -> Result<(), DbError> {
+        let status = match review.status {
+            ReviewStatus::Graded => "graded",
+            ReviewStatus::Pending => "pending",
+        };
+        sqlx::query(
+            "INSERT INTO reviews (evidence_id, status, verdict, feedback, source) \
+             VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(review.evidence_id)
+        .bind(status)
+        .bind(review.verdict.as_deref())
+        .bind(review.feedback.as_deref())
+        .bind(review.source.map(Source::as_str))
         .execute(&self.pool)
         .await?;
         Ok(())
     }
 
+    /// The latest review of each of the profile's evidence rows, keyed by evidence id.
+    pub async fn load_reviews(&self, id: ProfileId) -> Result<HashMap<i64, StoredReview>, DbError> {
+        let rows = sqlx::query(
+            "SELECT r.evidence_id, r.status, r.verdict, r.feedback, r.source FROM reviews r \
+             JOIN evidence e ON e.id = r.evidence_id WHERE e.profile_id = ? ORDER BY r.id",
+        )
+        .bind(id)
+        .fetch_all(&self.pool)
+        .await?;
+        let mut latest = HashMap::new();
+        for row in rows {
+            let evidence_id: i64 = row.try_get("evidence_id")?;
+            let status = match row.try_get::<&str, _>("status")? {
+                "graded" => ReviewStatus::Graded,
+                "pending" => ReviewStatus::Pending,
+                other => return Err(DbError::Corrupt(format!("review status {other}"))),
+            };
+            let source = row
+                .try_get::<Option<&str>, _>("source")?
+                .map(|s| Source::parse(s).ok_or_else(|| DbError::Corrupt(format!("source {s}"))))
+                .transpose()?;
+            latest.insert(
+                evidence_id,
+                StoredReview {
+                    evidence_id,
+                    status,
+                    verdict: row.try_get("verdict")?,
+                    feedback: row.try_get("feedback")?,
+                    source,
+                },
+            );
+        }
+        Ok(latest)
+    }
+
     /// The profile's evidence log, oldest first.
     pub async fn load_evidence(&self, id: ProfileId) -> Result<Vec<Answer>, DbError> {
         let rows = sqlx::query(
-            "SELECT version, step, outcome, choice, note FROM evidence \
+            "SELECT id, version, step, outcome, choice, note, feedback, source FROM evidence \
              WHERE profile_id = ? ORDER BY id",
         )
         .bind(id)
@@ -287,7 +372,14 @@ impl Db {
                     .try_get::<Option<i64>, _>("choice")?
                     .map(|c| u32::try_from(c).map_err(|_| DbError::Corrupt(format!("choice {c}"))))
                     .transpose()?;
+                let source = row
+                    .try_get::<Option<&str>, _>("source")?
+                    .map(|s| {
+                        Source::parse(s).ok_or_else(|| DbError::Corrupt(format!("source {s}")))
+                    })
+                    .transpose()?;
                 Ok(Answer {
+                    id: row.try_get("id")?,
                     evidence: Evidence {
                         version,
                         step,
@@ -295,6 +387,8 @@ impl Db {
                     },
                     choice,
                     note: row.try_get("note")?,
+                    feedback: row.try_get("feedback")?,
+                    source,
                 })
             })
             .collect()

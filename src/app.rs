@@ -6,7 +6,7 @@ use leptos_router::components::{Route, Router, Routes};
 use leptos_router::{SsrMode, path};
 
 use crate::ui::{Button, ButtonSize, ButtonVariant, Icon, Sheet};
-use crate::web::check::{CheckPage, SubmitCheck};
+use crate::web::check::{CheckPage, RetryReview, SubmitCheck};
 use crate::web::gaps::{AddGap, GapsPage, RemoveGap};
 use crate::web::home::HomePage;
 use crate::web::path::PathPage;
@@ -43,6 +43,7 @@ pub struct Actions {
     pub add_gap: ServerAction<AddGap>,
     pub remove_gap: ServerAction<RemoveGap>,
     pub submit_check: ServerAction<SubmitCheck>,
+    pub retry_review: ServerAction<RetryReview>,
 }
 
 impl Actions {
@@ -54,6 +55,7 @@ impl Actions {
             add_gap: ServerAction::new(),
             remove_gap: ServerAction::new(),
             submit_check: ServerAction::new(),
+            retry_review: ServerAction::new(),
         }
     }
 
@@ -65,6 +67,7 @@ impl Actions {
             + self.add_gap.version().get()
             + self.remove_gap.version().get()
             + self.submit_check.version().get()
+            + self.retry_review.version().get()
     }
 }
 
@@ -176,7 +179,7 @@ pub fn Shell(nav: Nav, title: &'static str, children: Children) -> impl IntoView
                                             <span class="font-medium text-foreground">{title}</span>
                                         </nav>
                                         <div class="ml-auto flex items-center gap-2" data-slot="status-chips">
-                                            <ModeChip agent_on=d.agent_on/>
+                                            <ModeChip agent_on=d.agent_on agent_offline=d.agent_offline/>
                                         </div>
                                     }
                                 })
@@ -201,16 +204,27 @@ fn Logo() -> impl IntoView {
     }
 }
 
-/// The top-bar chip: "Offline mode" or "Agent on", from the startup key check.
+/// The top-bar chip: "Offline mode" with no agent, "Agent on" while it answers, "Agent
+/// offline" after a failed call or with an injected fault (REQ-24).
 #[component]
-fn ModeChip(agent_on: bool) -> impl IntoView {
-    let (dot, label) = if agent_on {
-        ("size-2 rounded-full bg-success", "Agent on")
+fn ModeChip(agent_on: bool, agent_offline: bool) -> impl IntoView {
+    let (dot, label, tone) = if agent_offline {
+        (
+            "size-2 rounded-full bg-warning",
+            "Agent offline",
+            "border-warning/50 text-warning",
+        )
+    } else if agent_on {
+        ("size-2 rounded-full bg-success", "Agent on", "")
     } else {
-        ("size-2 rounded-full bg-muted-foreground", "Offline mode")
+        (
+            "size-2 rounded-full bg-muted-foreground",
+            "Offline mode",
+            "",
+        )
     };
     view! {
-        <span class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium">
+        <span class=format!("inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium {tone}")>
             <span class=dot aria-hidden="true"></span>
             {label}
         </span>
@@ -232,7 +246,18 @@ fn Sidebar(data: ShellData, nav: Nav) -> impl IntoView {
         .into_iter()
         .map(|p| view! { <option value=p.id.to_string() selected=p.selected>{p.name}</option> })
         .collect_view();
-    let mode = if data.agent_on {
+    let mode = if data.agent_offline {
+        view! {
+            <div class="flex items-center gap-2 font-medium text-warning">
+                <span class="size-2 rounded-full bg-warning" aria-hidden="true"></span>
+                "Agent offline"
+            </div>
+            <p class="mt-1 text-[11px] text-muted-foreground">
+                "Notes and grades come from the skill graph until the agent answers again."
+            </p>
+        }
+        .into_any()
+    } else if data.agent_on {
         view! {
             <div class="flex items-center gap-2 font-medium text-foreground">
                 <span class="size-2 rounded-full bg-success" aria-hidden="true"></span>

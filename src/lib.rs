@@ -13,7 +13,8 @@
 //!
 //! - `db` (server only): SQLite storage for profiles, append-only path versions and the
 //!   insert-only evidence log.
-//! - `agent` (server only): the `Tutor` trait and `OfflineTutor` (decision D4).
+//! - `agent` (server only): the `Tutor` trait, `OfflineTutor`, and `ClaudeTutor` with its
+//!   bounded tool loop over the Claude Messages API (decision D4).
 //! - [`web`]: Leptos pages and server functions; [`app`] is the router and app shell, and
 //!   [`ui`] holds the hand-ported shadcn components.
 //!

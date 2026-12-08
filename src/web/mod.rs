@@ -54,9 +54,9 @@ pub fn created_alert(value: Option<&str>) -> Option<Flash> {
 pub enum Source {
     /// The skill graph and the transfer table (the offline tutor).
     Graph,
-    /// The LLM agent (story 4).
+    /// The LLM agent.
     Agent,
-    /// A cached agent answer (story 4).
+    /// A cached agent answer.
     Cache,
 }
 
@@ -67,6 +67,44 @@ impl Source {
             Source::Agent => "agent",
             Source::Cache => "cache",
         }
+    }
+
+    pub fn parse(text: &str) -> Option<Source> {
+        match text {
+            "graph" => Some(Source::Graph),
+            "agent" => Some(Source::Agent),
+            "cache" => Some(Source::Cache),
+            _ => None,
+        }
+    }
+}
+
+/// Why an agent answer is not shown. The copy is fixed here; agent text never reaches an
+/// alert.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Notice {
+    /// The agent did not answer within the 20 s turn budget.
+    Timeout,
+    /// Rate limited or an upstream failure, with no cached answer.
+    Offline,
+    /// The reply was malformed, even after one repair call.
+    CouldNotRead,
+}
+
+impl Notice {
+    pub fn message(self) -> &'static str {
+        match self {
+            Notice::Timeout => {
+                "The agent did not answer in 20 s. Showing the graph answer instead."
+            }
+            Notice::Offline => "Agent offline, showing the graph path.",
+            Notice::CouldNotRead => "The agent reply could not be read, even after one retry.",
+        }
+    }
+
+    /// Timeouts and offline show a warning alert; a bad reply is one plain line (no alert).
+    pub fn is_alert(self) -> bool {
+        !matches!(self, Notice::CouldNotRead)
     }
 }
 
@@ -99,6 +137,8 @@ pub struct ShellData {
     pub version: u32,
     pub gap_count: usize,
     pub agent_on: bool,
+    /// The agent is on but not answering (its last call failed, or a fault is injected).
+    pub agent_offline: bool,
 }
 
 /// The shell data for the selected profile.
@@ -138,7 +178,7 @@ pub mod server {
     use thiserror::Error;
 
     use super::{PROFILE_COOKIE, ShellData, SwitcherEntry};
-    use crate::agent::Tutor;
+    use crate::agent::{AgentStatus, Tutor, TutorContext};
     use crate::app::{App, shell};
     use crate::db::{Db, DbError, ProfileId, ProfileSummary};
     use crate::gap::PlanError;
@@ -196,7 +236,8 @@ pub mod server {
     pub struct AppState {
         pub db: Db,
         pub graph: Arc<SkillGraph>,
-        /// Whether `ANTHROPIC_API_KEY` was present at startup. The key itself is never kept.
+        /// Whether an agent tutor runs (a key or an `AGENT_FAULT` at startup). The key itself
+        /// lives only in the tutor's HTTP client.
         pub agent_on: bool,
         pub leptos_options: LeptosOptions,
         pub stash: Stash,
@@ -205,6 +246,7 @@ pub mod server {
     }
 
     impl AppState {
+        /// The state with [`crate::agent::OfflineTutor`]; `agent_on` only sets the mode chip.
         pub fn new(
             db: Db,
             graph: Arc<SkillGraph>,
@@ -218,6 +260,23 @@ pub mod server {
                 leptos_options,
                 stash: Stash::default(),
                 tutor: Arc::new(crate::agent::OfflineTutor),
+            }
+        }
+
+        /// The state with any tutor; the agent counts as on unless the tutor is off.
+        pub fn with_tutor(
+            db: Db,
+            graph: Arc<SkillGraph>,
+            tutor: Arc<dyn Tutor>,
+            leptos_options: LeptosOptions,
+        ) -> AppState {
+            AppState {
+                db,
+                graph,
+                agent_on: tutor.status() != AgentStatus::Off,
+                leptos_options,
+                stash: Stash::default(),
+                tutor,
             }
         }
     }
@@ -372,6 +431,22 @@ pub mod server {
             version: current.number,
             gap_count: current.gaps.len(),
             agent_on: state.agent_on,
+            agent_offline: state.tutor.status() == AgentStatus::Offline,
+        }
+    }
+
+    /// What the tutor may read about the selected profile, built once per request.
+    pub fn tutor_context(
+        state: &AppState,
+        sel: &Selected,
+        answers: Vec<crate::db::Answer>,
+    ) -> TutorContext {
+        TutorContext {
+            profile_id: sel.id,
+            profile: sel.profile.clone(),
+            history: sel.history.clone(),
+            answers,
+            graph: state.graph.clone(),
         }
     }
 

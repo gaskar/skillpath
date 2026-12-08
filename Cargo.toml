@@ -18,7 +18,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sqlx = { version = "0.9", default-features = false, features = ["sqlite", "runtime-tokio", "migrate", "macros"], optional = true }
 thiserror = "2"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "net"], optional = true }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "time"], optional = true }
+# Claude Messages API calls (server only, decision D4). rustls, no system OpenSSL.
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"], optional = true }
 wasm-bindgen = { version = "0.2", optional = true }
 console_error_panic_hook = { version = "0.1", optional = true }
 
@@ -30,6 +32,7 @@ ssr = [
   "dep:tokio",
   "dep:sqlx",
   "dep:leptos_axum",
+  "dep:reqwest",
   "leptos/ssr",
   "leptos_meta/ssr",
   "leptos_router/ssr",

@@ -3,14 +3,15 @@
 //!
 //! Steps are addressed by their 1-based position `n` in the current version. Steps, order
 //! and states come from `path` and `progress`; notes come through the `Tutor` trait (INV-2,
-//! decision D4).
+//! decision D4). A failed agent note shows the graph note (or the cached agent note) with a
+//! fixed notice, never an error page (INV-4).
 
 use leptos::prelude::*;
 use leptos_router::hooks::use_query_map;
 use serde::{Deserialize, Serialize};
 
 use super::profile::ServerError;
-use super::{Flash, Source, kind_badge};
+use super::{Flash, Notice, Source, kind_badge};
 use crate::app::{Actions, Nav, Shell};
 use crate::transfer::GapKind;
 use crate::ui::{
@@ -63,6 +64,25 @@ pub struct StepRow {
     pub state: StateView,
 }
 
+/// A skill id the agent cited: `skill:<id>` with its name, or flagged when it is not in the
+/// skill graph (REQ-26).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CiteChip {
+    pub text: String,
+    pub known: bool,
+}
+
+/// "from path v1, 3 min ago": the label of a cached agent note.
+pub fn stale_label(version: u32, age_secs: u64) -> String {
+    let age = match age_secs {
+        0..60 => "less than a minute".to_string(),
+        60..3600 => format!("{} min", age_secs / 60),
+        3600..86400 => format!("{} h", age_secs / 3600),
+        _ => format!("{} d", age_secs / 86400),
+    };
+    format!("from path v{version}, {age} ago")
+}
+
 /// Everything a step page shows about one step.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StepContent {
@@ -77,6 +97,12 @@ pub struct StepContent {
     /// The Tutor's "what differs" note and where it came from.
     pub note: String,
     pub source: Source,
+    /// Why the agent's note is not shown, when it failed.
+    pub notice: Option<Notice>,
+    /// The stale label of a cached agent note.
+    pub stale: Option<String>,
+    /// Skill ids the agent cited.
+    pub cites: Vec<CiteChip>,
     pub ts_snippet: Option<String>,
     pub rust_snippet: Option<String>,
     pub question: String,
@@ -100,12 +126,12 @@ pub struct PathPageData {
 pub mod server {
     //! Step views built from the path, the evidence log and the Tutor.
 
-    use super::{PathPageData, StateView, StepContent, StepRow};
-    use crate::agent::check;
+    use super::{CiteChip, PathPageData, StateView, StepContent, StepRow, stale_label};
+    use crate::agent::{TutorContext, check};
     use crate::db::Answer;
     use crate::path::{PathVersion, StepKey};
     use crate::progress::{Evidence, StepProgress, StepState, derive_states, next_step};
-    use crate::web::server::{AppError, AppState, Selected, goal_label};
+    use crate::web::server::{AppError, AppState, Selected, goal_label, tutor_context};
 
     /// The evidence log of the selected profile and the states it gives the current version.
     pub struct Progress {
@@ -181,14 +207,31 @@ pub mod server {
         (1..=version.steps.len()).contains(&n).then_some(n)
     }
 
+    /// The tutor context for the selected profile, from its evidence log.
+    pub fn context(state: &AppState, sel: &Selected, progress: &Progress) -> TutorContext {
+        tutor_context(state, sel, progress.answers.clone())
+    }
+
     pub async fn content(
         state: &AppState,
-        version: &PathVersion,
+        ctx: &TutorContext,
         progress: &Progress,
         n: usize,
     ) -> Option<StepContent> {
+        let version = ctx.history.current();
         let step = version.steps.get(n.checked_sub(1)?)?;
-        let note = state.tutor.note(step).await;
+        let note = state.tutor.note(ctx, step).await;
+        let cites = note
+            .cites
+            .iter()
+            .map(|c| CiteChip {
+                text: match &c.name {
+                    Some(name) => format!("{name} skill:{}", c.id),
+                    None => format!("skill:{}", c.id),
+                },
+                known: c.name.is_some(),
+            })
+            .collect();
         let mut chips = vec![step.key.to_string()];
         for id in &step.cites {
             let chip = format!("skill:{id}");
@@ -206,6 +249,9 @@ pub mod server {
             anchor: step.anchor.as_ref().map(|(_, name)| name.clone()),
             note: note.text,
             source: note.source,
+            notice: note.notice,
+            stale: note.stale.map(|s| stale_label(s.version, s.age_secs)),
+            cites,
             ts_snippet: step.concept.map(|c| c.ts_snippet.to_string()),
             rust_snippet: step.concept.map(|c| c.rust_snippet.to_string()),
             question: check(step).question,
@@ -228,11 +274,12 @@ pub mod server {
             Some(None) => 1,
             None => next_position(current, &progress).unwrap_or(1),
         };
+        let ctx = context(state, sel, &progress);
         Ok(PathPageData {
             goal: goal_label(&state.graph, &sel.profile.goal),
             version: current.number,
             rows: rows(current, &progress),
-            selected: content(state, current, &progress, n).await,
+            selected: content(state, &ctx, &progress, n).await,
             bad_step,
         })
     }
@@ -284,6 +331,9 @@ pub fn StepDetails(content: StepContent, #[prop(optional)] question: bool) -> im
         anchor,
         note,
         source,
+        notice,
+        stale,
+        cites,
         ts_snippet,
         rust_snippet,
         question: text,
@@ -308,17 +358,51 @@ pub fn StepDetails(content: StepContent, #[prop(optional)] question: bool) -> im
         .into_iter()
         .map(|chip| view! { <NodeChip text=chip/> })
         .collect_view();
+    let alert = notice.filter(|n| n.is_alert()).map(|n| {
+        view! { <Alert variant="warning">{n.message()}</Alert> }
+    });
+    let line = notice
+        .filter(|n| !n.is_alert())
+        .map(|n| view! { <p class="mt-2 text-xs text-muted-foreground">{n.message()}</p> });
+    let cites = (!cites.is_empty()).then(|| {
+        let chips = cites
+            .into_iter()
+            .map(|c| {
+                if c.known {
+                    view! { <NodeChip text=c.text/> }.into_any()
+                } else {
+                    view! {
+                        <span class="inline-flex flex-wrap items-center gap-1">
+                            <NodeChip text=c.text/>
+                            <span class="text-[11px] text-warning">"Not in the skill graph."</span>
+                        </span>
+                    }
+                    .into_any()
+                }
+            })
+            .collect_view();
+        view! {
+            <div class="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                "Cites"
+                {chips}
+            </div>
+        }
+    });
     view! {
         <div class="min-w-0 space-y-4 p-5">
             <h2 class="text-xl font-semibold tracking-tight">{title}</h2>
+            {alert}
             <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
                 {left}
                 <div class="min-w-0 rounded-lg border-l-2 border-primary bg-muted/50 p-3">
                     <div class="flex flex-wrap items-center gap-2">
                         <p class="text-xs font-semibold text-primary">"What differs in Rust"</p>
                         <SourceBadge name=source.as_str()/>
+                        {stale.map(|label| view! { <span class="text-[11px] text-muted-foreground">{label}</span> })}
                     </div>
                     <p class="mt-1 text-sm">{inline_code(note)}</p>
+                    {line}
+                    {cites}
                     {rust_snippet
                         .map(|code| {
                             view! {

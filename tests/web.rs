@@ -11,6 +11,8 @@ use axum::body::Body;
 use axum::http::{HeaderMap, Request, StatusCode, header};
 use http_body_util::BodyExt;
 use leptos::config::LeptosOptions;
+use skillpath::agent::claude::{ClaudeTutor, Fault};
+use skillpath::agent::model::{AgentError, Response, ScriptedModel};
 use skillpath::db::{Answer, Db};
 use skillpath::gap::{Gap, head_start};
 use skillpath::graph::{SkillGraph, SkillId};
@@ -231,6 +233,7 @@ const SELECT: &str = "/api/select_profile";
 const ADD_GAP: &str = "/api/add_gap";
 const REMOVE_GAP: &str = "/api/remove_gap";
 const SUBMIT_CHECK: &str = "/api/submit_check";
+const RETRY_REVIEW: &str = "/api/retry_review";
 
 /// Sam's profile form as the page renders it, with the goal fields replaced.
 fn sam_form(goal: &[(&'static str, &str)]) -> Vec<(&'static str, String)> {
@@ -417,7 +420,10 @@ fn every_post_answers_with_a_redirect() {
         )
         .await;
         submit.assert_redirect("/path/steps/1/check?result=correct");
-        for reply in [save, create, select, remove, add, submit] {
+        // Offline, the answer has no explanation to grade: an invalid retry, still a redirect.
+        let retry = post(&app.router, RETRY_REVIEW, &[("evidence", "1".into())], None).await;
+        retry.assert_redirect("/path?error=invalid");
+        for reply in [save, create, select, remove, add, submit, retry] {
             assert_eq!(follow(&app, &reply, None).await.status, StatusCode::OK);
         }
     });
@@ -1698,5 +1704,407 @@ fn path_map_and_step_content() {
             page.body
                 .contains(&format!(r#"href="/path/steps/{n}/check""#))
         );
+    });
+}
+
+// ---- Story 4: ClaudeTutor behind the Tutor trait, with scripted models and faults ----
+
+/// An app whose tutor is a `ClaudeTutor` over `tutor`'s model.
+async fn agent_app(tutor: ClaudeTutor) -> App {
+    let dir = TempDir::new().expect("temp dir");
+    let path = dir.path().join("agent.db");
+    let graph = graph();
+    let url = format!("sqlite://{}?mode=rwc", path.display());
+    let db = Db::open(&url, &graph).await.expect("db opens");
+    let state = AppState::with_tutor(db.clone(), graph.clone(), Arc::new(tutor), options());
+    App {
+        router: router(state),
+        db,
+        graph,
+        _dir: dir,
+        path,
+    }
+}
+
+fn scripted(script: Vec<Result<Response, AgentError>>) -> (Arc<ScriptedModel>, ClaudeTutor) {
+    let model = Arc::new(ScriptedModel::new(script));
+    let tutor = ClaudeTutor::new(model.clone(), None);
+    (model, tutor)
+}
+
+fn answers(json: &str) -> Result<Response, AgentError> {
+    Ok(Response::text(json))
+}
+
+const NOTE: &str = r#"{"kind": "answer", "text": "You already ship TypeScript, so read Rust as the stricter sibling.", "cites": [5000, 999999]}"#;
+const GRADED: &str =
+    r#"{"kind": "answer", "text": "Right: you have used it.", "verdict": "sound"}"#;
+
+// REQ-21, REQ-26: with the agent on, the step note is the agent's, badged `agent`, with its
+// cites as chips; a cited id absent from the graph is flagged.
+#[test]
+fn agent_note_is_badged_agent() {
+    run(async {
+        let (model, tutor) = scripted(vec![answers(NOTE)]);
+        let app = agent_app(tutor).await;
+        let page = get(&app.router, "/path?step=1", None).await;
+        assert_eq!(page.status, StatusCode::OK);
+        let text = page.text();
+        assert!(text.contains("source: agent"), "{text}");
+        assert!(text.contains("read Rust as the stricter sibling"), "{text}");
+        assert!(text.contains("Rust skill:5000"), "{text}");
+        assert!(
+            text.contains("skill:999999 Not in the skill graph."),
+            "{text}"
+        );
+        assert!(page.body.contains("Agent on"));
+        assert_eq!(model.requests().len(), 1);
+        // The same path version reuses the note with no call.
+        let again = get(&app.router, "/", None).await;
+        assert!(again.text().contains("source: agent"));
+        assert_eq!(model.requests().len(), 1);
+        assert_eq!(versions(&app, 1).await, 1);
+    });
+}
+
+// REQ-24, REQ-29, INV-4: AGENT_FAULT=timeout shows the graph note with the timeout alert and
+// the "Agent offline" chip on every page with notes, status 200, and makes no call.
+#[test]
+fn timeout_fault_shows_the_graph_with_an_alert() {
+    run(async {
+        let model = Arc::new(ScriptedModel::new(vec![]));
+        let app = agent_app(ClaudeTutor::new(model.clone(), Some(Fault::Timeout))).await;
+        for uri in ["/", "/path?step=2", "/path/steps/2/check"] {
+            let page = get(&app.router, uri, None).await;
+            assert_eq!(page.status, StatusCode::OK, "{uri}");
+            let text = page.text();
+            assert!(
+                text.contains(
+                    "The agent did not answer in 20 s. Showing the graph answer instead."
+                ),
+                "{uri} {text}"
+            );
+            assert!(
+                page.tag_with("The agent did not answer")
+                    .contains(r#"role="status""#)
+            );
+            assert!(text.contains("source: graph"), "{uri}");
+            assert!(text.contains("Agent offline"), "{uri}");
+            assert!(!text.contains("Agent on"), "{uri}");
+        }
+        assert!(model.requests().is_empty());
+    });
+}
+
+// REQ-25, REQ-29: AGENT_FAULT=badjson runs one repair call, then shows the graph note with
+// the could-not-read line and no alert.
+#[test]
+fn badjson_fault_shows_the_could_not_read_line() {
+    run(async {
+        let model = Arc::new(ScriptedModel::new(vec![]));
+        let app = agent_app(ClaudeTutor::new(model.clone(), Some(Fault::BadJson))).await;
+        let page = get(&app.router, "/path?step=2", None).await;
+        assert_eq!(page.status, StatusCode::OK);
+        let text = page.text();
+        assert!(
+            text.contains("The agent reply could not be read, even after one retry."),
+            "{text}"
+        );
+        assert!(!text.contains("The agent did not answer"));
+        assert!(
+            !page
+                .tag_with("could not be read")
+                .contains(r#"role="status""#)
+        );
+        assert!(text.contains("source: graph"));
+        // The fault replaces the model: the scripted one is never called.
+        assert!(model.requests().is_empty());
+    });
+}
+
+// REQ-27: a good note on v1, a gap edit to v2, then a 429: the cached note labelled `cache`
+// with its path version; with no cache the graph note says the agent is offline.
+#[test]
+fn rate_limit_serves_the_cached_note() {
+    run(async {
+        let (model, tutor) = scripted(vec![answers(NOTE)]);
+        let app = agent_app(tutor).await;
+        let first = get(&app.router, "/path?step=1", None).await;
+        assert!(first.text().contains("source: agent"));
+        let remove = post(
+            &app.router,
+            REMOVE_GAP,
+            &[("gap", "concept:ownership".into())],
+            None,
+        )
+        .await;
+        remove.assert_redirect("/gaps?created=2");
+        model.push(Err(AgentError::RateLimited));
+        let page = get(&app.router, "/path?step=1", None).await;
+        assert_eq!(page.status, StatusCode::OK);
+        let text = page.text();
+        assert!(text.contains("source: cache"), "{text}");
+        assert!(text.contains("from path v1,"), "{text}");
+        assert!(text.contains("ago"), "{text}");
+        assert!(text.contains("read Rust as the stricter sibling"), "{text}");
+        // Another step has no cached note: graph answer and the offline notice.
+        let other = get(&app.router, "/path?step=2", None).await;
+        let text = other.text();
+        assert!(
+            text.contains("Agent offline, showing the graph path."),
+            "{text}"
+        );
+        assert!(text.contains("source: graph"), "{text}");
+    });
+}
+
+// REQ-22, REQ-28: an explanation is graded by the agent; when grading fails the answer is
+// stored with its MC outcome (step Done), pending review with Retry grading; a plain-form
+// retry grades it and redirects back to the check page.
+#[test]
+fn failed_grading_is_pending_and_retry_grades_it() {
+    run(async {
+        let (model, tutor) = scripted(vec![
+            Err(AgentError::Upstream("status 529".into())),
+            Err(AgentError::Upstream("status 529".into())),
+        ]);
+        let app = agent_app(tutor).await;
+        let reply = submit(&app, "skill:5000", "0", "I wrote a CLI in it").await;
+        reply.assert_redirect("/path/steps/1/check?result=correct");
+        let rows = evidence(&app).await;
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].evidence.outcome, Outcome::Correct);
+        assert_eq!(rows[0].note.as_deref(), Some("I wrote a CLI in it"));
+        assert!(rows[0].feedback.is_some());
+        let page = follow(&app, &reply, None).await;
+        assert_eq!(page.status, StatusCode::OK);
+        let text = page.text();
+        assert!(text.contains("Correct source: graph"), "{text}");
+        assert!(text.contains("Step 1 is done."), "{text}");
+        assert!(text.contains("Pending review"), "{text}");
+        assert!(
+            text.contains("Your answer is stored and is not lost."),
+            "{text}"
+        );
+        assert!(text.contains("Retry grading"), "{text}");
+        assert!(
+            page.body
+                .contains(r#"<form action="/api/retry_review" method="post""#)
+        );
+        let id = rows[0].id;
+        assert!(
+            page.tag_with(r#"name="evidence""#)
+                .contains(&format!(r#"value="{id}""#))
+        );
+        let path = get(&app.router, "/path?step=1", None).await;
+        assert!(path.text().contains("1 · Done"));
+
+        model.push(answers(GRADED));
+        let retry = post(
+            &app.router,
+            RETRY_REVIEW,
+            &[("evidence", id.to_string())],
+            None,
+        )
+        .await;
+        retry.assert_redirect("/path/steps/1/check?result=correct");
+        let page = follow(&app, &retry, None).await;
+        let text = page.text();
+        assert!(text.contains("Sound source: agent"), "{text}");
+        assert!(text.contains("Right: you have used it."), "{text}");
+        assert!(!text.contains("Pending review"), "{text}");
+        assert_eq!(evidence(&app).await.len(), 1);
+        let reviews = app.db.load_reviews(1).await.expect("reviews");
+        assert_eq!(reviews.len(), 1);
+        assert_eq!(reviews[&id].verdict.as_deref(), Some("sound"));
+        let url = format!("sqlite://{}", app.path.display());
+        let pool = sqlx::SqlitePool::connect(&url).await.expect("connect");
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM reviews")
+            .fetch_one(&pool)
+            .await
+            .expect("count");
+        assert_eq!(count, 2, "a retry inserts a new review row");
+        pool.close().await;
+    });
+}
+
+// REQ-22: with the agent answering, an explanation is graded straight away.
+#[test]
+fn explanation_is_graded_by_the_agent() {
+    run(async {
+        let (_, tutor) = scripted(vec![answers(GRADED)]);
+        let app = agent_app(tutor).await;
+        let reply = submit(&app, "skill:5000", "0", "Used it at work").await;
+        reply.assert_redirect("/path/steps/1/check?result=correct");
+        let page = follow(&app, &reply, None).await;
+        let text = page.text();
+        assert!(text.contains("Sound source: agent"), "{text}");
+        assert!(!text.contains("Pending review"));
+    });
+}
+
+// REQ-28: Retry grading with an unknown id, a malformed id or another profile's answer stores
+// nothing and shows the invalid alert.
+#[test]
+fn retry_review_rejects_bad_ids() {
+    run(async {
+        let (_, tutor) = scripted(vec![]);
+        let app = agent_app(tutor).await;
+        let first = submit(&app, "skill:5000", "0", "mine").await;
+        assert!(first.location().contains("result=correct"));
+        let theirs = evidence(&app).await[0].id;
+        let create = post_form(
+            &app.router,
+            CREATE,
+            &[
+                ("name", "Alex".into()),
+                ("goal_kind", "stack".into()),
+                ("goal_skill", "5000".into()),
+            ],
+            None,
+        )
+        .await;
+        let alex = create.set_cookie().expect("cookie");
+        let before = app.db.load_reviews(1).await.expect("reviews").len();
+        for (value, cookie) in [
+            ("999", None),
+            ("abc", None),
+            ("", None),
+            (theirs.to_string().as_str(), Some(alex.as_str())),
+        ] {
+            let reply = post(
+                &app.router,
+                RETRY_REVIEW,
+                &[("evidence", value.to_string())],
+                cookie,
+            )
+            .await;
+            reply.assert_redirect("/path?error=invalid");
+        }
+        assert_eq!(app.db.load_reviews(1).await.expect("reviews").len(), before);
+    });
+}
+
+// REQ-49, REQ-26, INV-1: a Project goal with the agent on shows "Skills for your goal": graph
+// skills not yet gaps or known, each with an add_gap form; an unknown id flagged with no
+// control. Nothing changes until a button is pressed; pressing one creates a version.
+#[test]
+fn goal_card_offers_graph_skills() {
+    run(async {
+        let (model, tutor) = scripted(vec![answers(
+            r#"{"kind": "proposal", "text": "These.", "add": [5000, 52, 26, 999999], "remove": []}"#,
+        )]);
+        let app = agent_app(tutor).await;
+        let save = post_form(
+            &app.router,
+            SAVE,
+            &sam_form(&[
+                ("goal_kind", "project"),
+                ("goal_text", "Rust web API with axum"),
+            ]),
+            None,
+        )
+        .await;
+        assert!(save.location().starts_with("/profile?saved=1"));
+        let count = versions(&app, 1).await;
+        let (profile_before, _) = app
+            .db
+            .load_profile(&app.graph, 1)
+            .await
+            .expect("load")
+            .expect("profile");
+
+        let page = get(&app.router, "/gaps", None).await;
+        assert_eq!(page.status, StatusCode::OK);
+        let text = page.text();
+        assert!(text.contains("Skills for your goal"), "{text}");
+        assert!(text.contains("source: agent"), "{text}");
+        for id in ["5000", "52"] {
+            assert!(
+                page.body.contains(&format!(
+                    r#"<input type="hidden" name="gap" value="skill:{id}""#
+                )),
+                "{id}"
+            );
+        }
+        assert!(
+            !page
+                .body
+                .contains(r#"<input type="hidden" name="gap" value="skill:26""#)
+        );
+        assert!(
+            text.contains("skill:999999 Not in the skill graph."),
+            "{text}"
+        );
+        assert!(!page.body.contains(r#"value="skill:999999""#));
+        assert_eq!(model.requests().len(), 1);
+        let (profile_after, _) = app
+            .db
+            .load_profile(&app.graph, 1)
+            .await
+            .expect("load")
+            .expect("profile");
+        assert_eq!(profile_before, profile_after);
+        assert_eq!(versions(&app, 1).await, count);
+
+        let add = post(&app.router, ADD_GAP, &[("gap", "skill:5000".into())], None).await;
+        add.assert_redirect(&format!("/gaps?created={}", count + 1));
+        assert_eq!(versions(&app, 1).await, count + 1);
+        // The cached suggestion is reused; Rust is a gap now, so it is no longer offered.
+        let page = follow(&app, &add, None).await;
+        assert!(page.body.contains(r#"aria-label="Add Golang as gap""#));
+        assert!(!page.body.contains(r#"aria-label="Add Rust as gap""#));
+        assert_eq!(model.requests().len(), 1);
+    });
+}
+
+// REQ-49: agent failure on a goal: the card shows the notice and the graph add form works.
+#[test]
+fn goal_card_degrades_with_a_notice() {
+    run(async {
+        let model = Arc::new(ScriptedModel::new(vec![]));
+        let app = agent_app(ClaudeTutor::new(model, Some(Fault::Timeout))).await;
+        post_form(
+            &app.router,
+            SAVE,
+            &sam_form(&[
+                ("goal_kind", "project"),
+                ("goal_text", "Rust web API with axum"),
+            ]),
+            None,
+        )
+        .await;
+        let page = get(&app.router, "/gaps", None).await;
+        assert_eq!(page.status, StatusCode::OK);
+        let text = page.text();
+        assert!(text.contains("Skills for your goal"), "{text}");
+        assert!(text.contains("The agent did not answer in 20 s."), "{text}");
+        assert!(
+            page.body
+                .contains(r#"<form action="/api/add_gap" method="post""#)
+        );
+    });
+}
+
+// REQ-19: offline (no key, no fault) there is no goal card, no agent alert, and the chip
+// says "Offline mode", exactly as in story 3.
+#[test]
+fn offline_shows_no_agent_parts() {
+    run(async {
+        let app = app().await;
+        post_form(
+            &app.router,
+            SAVE,
+            &sam_form(&[
+                ("goal_kind", "project"),
+                ("goal_text", "Rust web API with axum"),
+            ]),
+            None,
+        )
+        .await;
+        let gaps = get(&app.router, "/gaps", None).await;
+        assert!(!gaps.text().contains("Skills for your goal"));
+        assert!(gaps.text().contains("Offline mode"));
+        assert!(!gaps.text().contains("Agent offline"));
     });
 }

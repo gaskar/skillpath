@@ -38,7 +38,7 @@ The first command should list the commits for that decision. The second should s
 | Stack you built in | Rust |
 | Interface (API, CLI, UI, other) | Web UI, server-rendered with Leptos and hydrated in WASM |
 | Coding agent(s) and model(s) | Claude Code with Claude Opus 5.5, driven by BMad |
-| LLM used in the agent feature | Claude via the Messages API (planned) |
+| LLM used in the agent feature | Claude Opus 5.5 (`claude-opus-5-5`) via the Messages API, called over reqwest |
 | Extensions built, if any | None yet |
 
 ## Decisions
@@ -81,15 +81,15 @@ Copy the block below once per decision.
 - **Commits:** `547497b`
 - **Looking back:** *(to fill in at the end)*
 
-### D4. Our own `Tutor` trait, with `OfflineTutor` now and `ClaudeTutor` behind it later
+### D4. Our own `Tutor` trait, with `OfflineTutor` and a hand-written bounded loop in `ClaudeTutor`
 
 - **When:** day 1
 - **Area:** architecture, agent
 - **Context:** step notes and check grades must work with no API key, and the agent feature later needs a bounded tool loop with conversation memory, streaming and a graph fallback (tech evaluation, Revision 2). The web layer should not care which one answers.
 - **Options considered:** a LangChain port (langchain-rust); rig-core behind a thin wrapper; our own `Tutor` trait over `reqwest`, with the tool loop written by us.
-- **Choice:** our own object-safe `Tutor` trait (`note`, `grade`, boxed `Send` futures, infallible, every result labelled with a `Source`), held in the app state as `Arc<dyn Tutor>`. `OfflineTutor` ships now: notes from the transfer table's "what differs" text, grades from its answer index, and a self-check for graph-skill steps, all `source: graph`. `ClaudeTutor` with the bounded loop (at most 4 read-only tool rounds, then one structured `TutorReply`) comes in story 4 behind the same trait. The trait and both tutors compile only into the server, never into the WASM bundle.
+- **Choice:** our own object-safe `Tutor` trait (`note`, `grade`, `review`, `suggest_goal`, `status`; boxed `Send` futures, infallible, every result labelled with a `Source` and, on failure, a fixed `Notice`), held in the app state as `Arc<dyn Tutor>`. `OfflineTutor`: notes from the transfer table's "what differs" text, grades from its answer index, a self-check for graph-skill steps, all `source: graph`. `ClaudeTutor` (story 4): a hand-written loop over `POST /v1/messages` (headers `x-api-key`, `anthropic-version: 2026-10-21`; body `model: claude-opus-5-5`, `max_tokens: 2000`, `system`, `messages`, 11 read-only `tools`, `tool_choice` `auto` then `none`, `output_config: {effort: "low"}`; no `thinking` field, since thinking is always on for this model and disabling it is a 400). At most 4 tool rounds, then one final call with `tool_choice: none`; assistant content, thinking blocks included, goes back unchanged and all tool results of a round go in one user message. The final text is parsed with serde as one `TutorReply` (answer, quiz or proposal); malformed text gets one repair call. Each call gets `min(8 s, time left)` inside a 20 s turn budget; a failed round falls back to one call with no tools carrying the tool results pre-fetched for the intent. Failures map to `AgentError { Timeout, RateLimited, Upstream, BadJson }` and then to a labelled graph or `cache` answer. `AGENT_FAULT=timeout|badjson` forces those paths with no network. Structured outputs (`output_config.format`) were left out: the live request could not be checked overnight, a schema mistake would 400 every call, and serde plus the repair retry covers bad JSON. The trait, both tutors and reqwest compile only into the server, never into the WASM bundle.
 - **Why:** it scored 4.5 against rig-core's 3.4 in the evaluation: the failure mapping and the domain types are code we write anyway, one call per action needs no framework, and we found no ready-made bounded agent runner in rig-core. The trait keeps rig-core addable later. Trade-off: we write the request and response types, the repair retry and the loop ourselves.
-- **Agent's role:** the agent wrote the trait, `OfflineTutor` and the step check pages from the story plan, which fixed the trait shape, the self-check for steps with no transfer concept and the rule that steps, order and states come from the planner (INV-2). A grep in the acceptance criteria checks that the web layer names `OfflineTutor` only where the app state is built.
+- **Agent's role:** the agent wrote the trait, `OfflineTutor` and the step check pages from the story plan, which fixed the trait shape, the self-check for steps with no transfer concept and the rule that steps, order and states come from the planner (INV-2). A grep in the acceptance criteria checks that the web layer names `OfflineTutor` only where the app state is built. In story 4 the agent checked the model id and request shape against the bundled Claude API reference (H4), wrote `ClaudeTutor`, the tools and the Messages API types, and verified the loop with a scripted fake model and the faults with `AGENT_FAULT` in the browser. Spike (H1 to H5) against the live API: **not run: no key overnight, user to try in the morning**. H2 (every failure maps to an `AgentError`) and H3 (a canary key never reaches the logs or the database) were checked without a key; H5's fallback, the single call with pre-fetched results, ships alongside the loop. No switch to rig-core.
 - **Commits:** `f002cee`
 - **Looking back:** *(to fill in at the end)*
 

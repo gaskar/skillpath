@@ -30,7 +30,7 @@ mod server {
     use super::HomePageData;
     use crate::gap::head_start;
     use crate::web::path::StateView;
-    use crate::web::path::server::{content, next_position, progress, rows};
+    use crate::web::path::server::{content, context, next_position, progress, rows};
     use crate::web::server::{AppError, AppState, Selected, goal_label};
 
     /// How many steps "Coming up" lists after the next step.
@@ -42,7 +42,7 @@ mod server {
         let hs = head_start(&state.graph, &sel.profile)?;
         let next_n = next_position(current, &progress);
         let next = match next_n {
-            Some(n) => content(state, current, &progress, n).await,
+            Some(n) => content(state, &context(state, sel, &progress), &progress, n).await,
             None => None,
         };
         let all = rows(current, &progress);

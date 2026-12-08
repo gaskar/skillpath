@@ -3,7 +3,10 @@
 //! The form posts the stable step key, so a version change between render and post cannot
 //! misfile evidence; the server finds the key in the current version and redirects to the
 //! check page at its current position with a fixed result or error code. The grade comes
-//! through the `Tutor` trait (decision D4); every answer is appended to the evidence log.
+//! through the `Tutor` trait (decision D4); every answer is appended to the evidence log with
+//! its feedback and source. With the agent on, a non-empty explanation is reviewed by the
+//! agent; a failed review is stored as pending, and `retry_review` grades it again. The
+//! multiple-choice outcome alone decides whether the step is done (REQ-28).
 
 use leptos::prelude::*;
 use leptos_router::hooks::{use_params_map, use_query_map};
@@ -20,6 +23,36 @@ use crate::ui::{
 /// The most characters an explanation may have.
 pub const EXPLANATION_MAX: usize = 500;
 
+/// The agent's verdict on an explanation, as the card shows it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum VerdictView {
+    Sound,
+    Partial,
+    Wrong,
+}
+
+impl VerdictView {
+    pub fn badge(self) -> (&'static str, &'static str) {
+        match self {
+            VerdictView::Sound => ("Sound", "success"),
+            VerdictView::Partial => ("Partly right", "warning"),
+            VerdictView::Wrong => ("Not right", "destructive"),
+        }
+    }
+}
+
+/// The latest review of the shown explanation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ReviewView {
+    Graded {
+        verdict: VerdictView,
+        feedback: String,
+        source: Source,
+    },
+    /// Grading failed; `evidence` is the row id the Retry grading form posts.
+    Pending { evidence: i64 },
+}
+
 /// The latest stored answer to a step, as the result card shows it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LatestAnswer {
@@ -29,6 +62,8 @@ pub struct LatestAnswer {
     pub feedback: String,
     pub source: Source,
     pub explanation: Option<String>,
+    /// The agent's review of the explanation, when there is one.
+    pub review: Option<ReviewView>,
 }
 
 /// A step check: the step, its options and the latest answer.
@@ -49,17 +84,44 @@ pub struct CheckPageData {
 
 #[cfg(feature = "ssr")]
 mod server {
-    //! Grading, storing and reading back check answers.
+    //! Grading, storing and reading back check answers and their reviews.
 
-    use super::{CheckStep, LatestAnswer};
-    use crate::agent::check;
-    use crate::db::Answer;
+    use std::collections::HashMap;
+
+    use super::{CheckStep, LatestAnswer, ReviewView, VerdictView};
+    use crate::agent::{Review, Verdict, check};
+    use crate::db::{Answer, ReviewStatus, StoredReview};
     use crate::path::Step;
     use crate::progress::{Evidence, Outcome};
-    use crate::web::path::server::{Progress, content, next_position, position, progress};
-    use crate::web::server::{AppError, AppState, Selected};
+    use crate::web::path::server::{Progress, content, context, next_position, position, progress};
+    use crate::web::server::{AppError, AppState, Selected, tutor_context};
 
-    async fn latest(state: &AppState, step: &Step, progress: &Progress) -> Option<LatestAnswer> {
+    fn review_view(review: &StoredReview) -> Option<ReviewView> {
+        match review.status {
+            ReviewStatus::Pending => Some(ReviewView::Pending {
+                evidence: review.evidence_id,
+            }),
+            ReviewStatus::Graded => {
+                let verdict = match review.verdict.as_deref().and_then(Verdict::parse)? {
+                    Verdict::Sound => VerdictView::Sound,
+                    Verdict::Partial => VerdictView::Partial,
+                    Verdict::Wrong => VerdictView::Wrong,
+                };
+                Some(ReviewView::Graded {
+                    verdict,
+                    feedback: review.feedback.clone().unwrap_or_default(),
+                    source: review.source.unwrap_or(crate::web::Source::Agent),
+                })
+            }
+        }
+    }
+
+    async fn latest(
+        state: &AppState,
+        step: &Step,
+        progress: &Progress,
+        reviews: &HashMap<i64, StoredReview>,
+    ) -> Option<LatestAnswer> {
         let answer = progress
             .answers
             .iter()
@@ -71,12 +133,14 @@ mod server {
             .and_then(|c| usize::try_from(c).ok())
             .filter(|c| *c < options.len());
         let correct = answer.evidence.outcome == Outcome::Correct;
-        let (feedback, source) = match choice {
-            Some(c) => {
+        let (feedback, source) = match (&answer.feedback, answer.source, choice) {
+            (Some(feedback), Some(source), _) => (feedback.clone(), source),
+            // Rows from before story 4 carry no feedback: grade again from the graph.
+            (_, _, Some(c)) => {
                 let grade = state.tutor.grade(step, c).await;
                 (grade.feedback, grade.source)
             }
-            None => (String::new(), crate::web::Source::Graph),
+            _ => (String::new(), crate::web::Source::Graph),
         };
         Some(LatestAnswer {
             correct,
@@ -84,6 +148,7 @@ mod server {
             feedback,
             source,
             explanation: answer.note.clone(),
+            review: reviews.get(&answer.id).and_then(review_view),
         })
     }
 
@@ -97,8 +162,10 @@ mod server {
             return Ok(None);
         };
         let progress = progress(state, sel).await?;
+        let reviews = state.db.load_reviews(sel.id).await?;
         let step = &current.steps[n - 1];
-        let Some(content) = content(state, current, &progress, n).await else {
+        let ctx = context(state, sel, &progress);
+        let Some(content) = content(state, &ctx, &progress, n).await else {
             return Ok(None);
         };
         let next =
@@ -106,9 +173,48 @@ mod server {
         Ok(Some(CheckStep {
             content,
             options: check(step).options,
-            latest: latest(state, step, &progress).await,
+            latest: latest(state, step, &progress, &reviews).await,
             next,
         }))
+    }
+
+    /// Stores the outcome of a review: a graded or pending row; nothing when unavailable.
+    async fn store_review(
+        state: &AppState,
+        evidence_id: i64,
+        review: Review,
+    ) -> Result<(), AppError> {
+        let stored = match review {
+            Review::Graded {
+                verdict,
+                feedback,
+                source,
+            } => StoredReview {
+                evidence_id,
+                status: ReviewStatus::Graded,
+                verdict: Some(verdict.as_str().to_string()),
+                feedback: Some(feedback),
+                source: Some(source),
+            },
+            Review::Pending(_) => StoredReview {
+                evidence_id,
+                status: ReviewStatus::Pending,
+                verdict: None,
+                feedback: None,
+                source: None,
+            },
+            Review::Unavailable => return Ok(()),
+        };
+        state.db.append_review(&stored).await?;
+        Ok(())
+    }
+
+    fn result_code(outcome: Outcome) -> &'static str {
+        if outcome == Outcome::Correct {
+            "correct"
+        } else {
+            "wrong"
+        }
     }
 
     /// Grades and stores one check answer, and returns the redirect target.
@@ -133,8 +239,16 @@ mod server {
         if explanation.chars().count() > super::EXPLANATION_MAX {
             return Ok(format!("{page}?error=long"));
         }
+        // INV-2: the multiple-choice outcome comes from the graph, whatever the review says.
         let grade = state.tutor.grade(step, choice).await;
+        let review = if explanation.is_empty() {
+            Review::Unavailable
+        } else {
+            let ctx = tutor_context(state, sel, state.db.load_evidence(sel.id).await?);
+            state.tutor.review(&ctx, step, choice, explanation).await
+        };
         let answer = Answer {
+            id: 0,
             evidence: Evidence {
                 version: current.number,
                 step: step.key.clone(),
@@ -142,14 +256,52 @@ mod server {
             },
             choice: u32::try_from(choice).ok(),
             note: (!explanation.is_empty()).then(|| explanation.to_string()),
+            feedback: Some(grade.feedback),
+            source: Some(grade.source),
         };
-        state.db.append_evidence(sel.id, &answer).await?;
-        let result = if grade.outcome == Outcome::Correct {
-            "correct"
-        } else {
-            "wrong"
+        let id = state.db.append_evidence(sel.id, &answer).await?;
+        store_review(state, id, review).await?;
+        Ok(format!("{page}?result={}", result_code(grade.outcome)))
+    }
+
+    /// Grades a stored explanation again and appends the new review row.
+    pub async fn retry(
+        state: &AppState,
+        sel: &Selected,
+        evidence: &str,
+    ) -> Result<String, AppError> {
+        const INVALID: &str = "/path?error=invalid";
+        let Ok(id) = evidence.trim().parse::<i64>() else {
+            return Ok(INVALID.to_string());
         };
-        Ok(format!("{page}?result={result}"))
+        let answers = state.db.load_evidence(sel.id).await?;
+        let Some(answer) = answers.iter().find(|a| a.id == id).cloned() else {
+            return Ok(INVALID.to_string());
+        };
+        let current = sel.history.current();
+        let Some(index) = current
+            .steps
+            .iter()
+            .position(|s| s.key == answer.evidence.step)
+        else {
+            return Ok(INVALID.to_string());
+        };
+        let step = &current.steps[index];
+        let choice = answer
+            .choice
+            .and_then(|c| usize::try_from(c).ok())
+            .filter(|c| *c < check(step).options.len());
+        let (Some(choice), Some(explanation)) = (choice, answer.note.as_deref()) else {
+            return Ok(INVALID.to_string());
+        };
+        let ctx = tutor_context(state, sel, answers.clone());
+        let review = state.tutor.review(&ctx, step, choice, explanation).await;
+        store_review(state, id, review).await?;
+        Ok(format!(
+            "/path/steps/{}/check?result={}",
+            index + 1,
+            result_code(answer.evidence.outcome)
+        ))
     }
 }
 
@@ -181,6 +333,20 @@ pub async fn submit_check(
         let state = state()?;
         let sel = selected(&state).await?;
         server::submit(&state, &sel, &step, &choice, &explanation).await
+    }
+    .await;
+    finish_action(result, "/path")
+}
+
+/// Grades a stored explanation again through the Tutor and redirects to its check page
+/// (REQ-28). Works as a plain form post with JavaScript off.
+#[leptos::server(prefix = "/api", endpoint = "retry_review")]
+pub async fn retry_review(#[server(default)] evidence: String) -> Result<(), ServerFnError> {
+    use super::server::{finish_action, selected, state};
+    let result = async {
+        let state = state()?;
+        let sel = selected(&state).await?;
+        server::retry(&state, &sel, &evidence).await
     }
     .await;
     finish_action(result, "/path")
@@ -260,6 +426,42 @@ fn CheckBody(step: CheckStep, flash: Option<Flash>, result: Option<String>) -> i
         })
         .collect_view();
     let result_card = shown.map(|answer| {
+        let review_badges = match &answer.review {
+            Some(ReviewView::Graded { verdict, source, .. }) => {
+                let (label, variant) = verdict.badge();
+                let source = *source;
+                Some(view! {
+                    <Badge variant=variant>{label}</Badge>
+                    <SourceBadge name=source.as_str()/>
+                }
+                .into_any())
+            }
+            Some(ReviewView::Pending { .. }) => {
+                Some(view! { <Badge variant="warning">"Pending review"</Badge> }.into_any())
+            }
+            None => None,
+        };
+        let review_body = match answer.review.clone() {
+            Some(ReviewView::Graded { feedback, .. }) => {
+                view! { <p class="text-sm">{inline_code(feedback)}</p> }.into_any()
+            }
+            Some(ReviewView::Pending { evidence }) => view! {
+                <p class="text-sm text-muted-foreground">
+                    "We could not grade it now. Your answer is stored and is not lost."
+                </p>
+                <ActionForm action=actions.retry_review attr:class="inline">
+                    <input type="hidden" name="evidence" value=evidence.to_string()/>
+                    <Button variant=ButtonVariant::Outline size=ButtonSize::Sm>"Retry grading"</Button>
+                </ActionForm>
+            }
+            .into_any(),
+            None => view! {
+                <p class="text-xs text-muted-foreground">
+                    "Stored with your answer. The agent grades explanations when it is on."
+                </p>
+            }
+            .into_any(),
+        };
         let (label, variant, border) = if answer.correct {
             ("Correct", "success", "border-success/40")
         } else {
@@ -309,12 +511,13 @@ fn CheckBody(step: CheckStep, flash: Option<Flash>, result: Option<String>) -> i
                         .explanation
                         .map(|text| {
                             view! {
-                                <div class="space-y-1">
-                                    <p class="text-sm font-semibold">"Your explanation"</p>
+                                <div class="space-y-2">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <p class="text-sm font-semibold">"Your explanation"</p>
+                                        {review_badges}
+                                    </div>
                                     <p class="break-words rounded-md bg-muted px-3 py-2 text-sm italic">{text}</p>
-                                    <p class="text-xs text-muted-foreground">
-                                        "Stored with your answer. The agent grades explanations when it is on."
-                                    </p>
+                                    {review_body}
                                 </div>
                             }
                         })}
