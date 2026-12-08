@@ -1,0 +1,93 @@
+# Build order is table order. Deadline Wed 9 Dec 09:00 CET; about 8 hours of agent build time.
+
+[[entry]]
+id = 1
+type = "story"
+title = "The planner computes gaps, an ordered path and path versions for Sam"
+description = "A pure, unit-tested core loads skills.json with Rust grafted in, reads the transfer table, and turns a profile and goal into gaps, an ordered path, versions with a rebase diff and derived progress. Carries D2, D3 and D6."
+verify = "cargo test shows passing tests for the Rust graft, gap set, prerequisite order, rebase diff, carry-over and derived step states."
+covers = ["REQ-05", "REQ-06", "REQ-09", "REQ-11", "REQ-12", "REQ-15", "REQ-17", "REQ-18"]
+invariants = ["INV-2", "INV-6", "INV-7", "INV-8", "INV-9", "INV-10"]
+context = ["_bmad-output/brainstorm-agentic-learning-path/brainstorm-agentic-learning-path.md", "_bmad-output/ux-mockups-v2/ux-quick-skillpath-v2.md", "skills.json", ".worklog/README.md", "README.md"]
+references = ["intent — _bmad-output/brainstorm-agentic-learning-path/brainstorm-agentic-learning-path.md, sections 3-4 and 7", "design — _bmad-output/ux-mockups-v2/ux-quick-skillpath-v2.md, section Architecture impact"]
+after = []
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Sam keeps a profile and edits gaps in the browser"
+description = "cargo run serves the shadcn-look app from SQLite with no key: Sam sees the seeded profile, creates one more, sees the head start, then removes and adds gaps, each edit creating a path version. Carries D1 and D5."
+verify = "With no env vars, cargo run, open the profile and gaps pages, create a profile, remove one gap and add one; a restart keeps all of it."
+covers = ["REQ-01", "REQ-02", "REQ-03", "REQ-04", "REQ-07", "REQ-08", "REQ-19", "REQ-48"]
+invariants = ["INV-3", "INV-5", "INV-8", "INV-9", "INV-10"]
+context = ["_bmad-output/ux-mockups-v2/DESIGN.md", "_bmad-output/ux-mockups-v2/EXPERIENCE.md", "_bmad-output/ux-mockups-v2/mockups/02-profile.html", "_bmad-output/ux-mockups-v2/mockups/03-gaps.html", "_bmad-output/ux-mockups-v2/mockups/09-phone.html", ".worklog/README.md", "README.md"]
+references = ["design — _bmad-output/ux-mockups-v2/DESIGN.md", "design — _bmad-output/ux-mockups-v2/EXPERIENCE.md#foundation", "design — _bmad-output/ux-mockups-v2/EXPERIENCE.md#state-patterns", "design — _bmad-output/ux-mockups-v2/mockups/02-profile.html", "design — _bmad-output/ux-mockups-v2/mockups/03-gaps.html", "design — _bmad-output/ux-mockups-v2/mockups/09-phone.html"]
+after = [1]
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "Sam follows the path, checks steps and compares versions offline"
+description = "Sam opens the path map and a step, answers its check, sees the step done and the next step on the home screen, and compares two path versions; the Tutor trait with OfflineTutor labels every note source: graph. Carries D4 and D6."
+verify = "With no key and JavaScript off, answer a check on the next step; the dashboard moves on, and the version diff shows kept, dropped and inserted steps with done steps carried over."
+covers = ["REQ-10", "REQ-13", "REQ-14", "REQ-16", "REQ-17", "REQ-20", "REQ-48"]
+invariants = ["INV-2", "INV-4", "INV-5", "INV-7", "INV-8", "INV-9", "INV-10"]
+context = ["_bmad-output/ux-mockups-v2/DESIGN.md", "_bmad-output/ux-mockups-v2/EXPERIENCE.md", "_bmad-output/ux-mockups-v2/mockups/01-dashboard.html", "_bmad-output/ux-mockups-v2/mockups/04-path.html", "_bmad-output/ux-mockups-v2/mockups/05-path-versions.html", "_bmad-output/ux-mockups-v2/mockups/06-step-check.html", "_bmad-output/tech-evaluation-agent-library/tech-evaluation-agent-library.md", ".worklog/README.md", "README.md"]
+references = ["design — _bmad-output/ux-mockups-v2/EXPERIENCE.md#information-architecture", "design — _bmad-output/ux-mockups-v2/mockups/01-dashboard.html", "design — _bmad-output/ux-mockups-v2/mockups/04-path.html", "design — _bmad-output/ux-mockups-v2/mockups/05-path-versions.html", "design — _bmad-output/ux-mockups-v2/mockups/06-step-check.html", "architecture — _bmad-output/tech-evaluation-agent-library/tech-evaluation-agent-library.md, section Recommendation (D4)"]
+after = [2]
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 4
+type = "story"
+title = "The Tutor personalises and grades through Claude and degrades cleanly"
+description = "With a key, ClaudeTutor runs a bounded read-only tool loop to write per-step notes and grade open answers with agent badges; every failure, forced by AGENT_FAULT or real, falls back to a labelled graph or cache answer. A person exports ANTHROPIC_API_KEY for the live check."
+verify = "With a key, a step shows an agent note; with AGENT_FAULT=timeout and AGENT_FAULT=badjson the same step shows the labelled graph fallback and a failed grade is pending review."
+covers = ["REQ-21", "REQ-22", "REQ-23", "REQ-24", "REQ-25", "REQ-26", "REQ-27", "REQ-28", "REQ-29", "REQ-49"]
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4", "INV-8", "INV-9", "INV-10"]
+context = ["_bmad-output/tech-evaluation-agent-library/tech-evaluation-agent-library.md", "_bmad-output/ux-mockups-v2/EXPERIENCE.md", "_bmad-output/ux-mockups-v2/mockups/06-step-check.html", "_bmad-output/ux-mockups-v2/mockups/07-chat-states.html", ".worklog/README.md", "README.md"]
+references = ["architecture — _bmad-output/tech-evaluation-agent-library/tech-evaluation-agent-library.md, section Revision 2: agentic chat (D4)", "architecture — _bmad-output/tech-evaluation-agent-library/tech-evaluation-agent-library.md, section Spike and verification", "design — _bmad-output/ux-mockups-v2/EXPERIENCE.md#agent-loop-and-tools", "design — _bmad-output/ux-mockups-v2/EXPERIENCE.md#state-patterns", "design — _bmad-output/ux-mockups-v2/mockups/07-chat-states.html"]
+after = [3]
+hitl = true
+risk = "high"
+refine = true
+plan_checkpoint = true
+
+[[entry]]
+id = 5
+type = "story"
+title = "Sam plans with the Tutor in the chat panel"
+description = "Sam asks about a step in the docked Tutor, sees tool rows and a streamed cited answer, and accepts or rejects proposals shown as dry-run diff cards that create path versions; slash commands and Cmd+K work with the agent off."
+verify = "Ask about a step and see a streamed answer; change the goal by talking and accept, creating a new version; with no key, /goal and /skip produce the same proposal cards labelled source: graph."
+covers = ["REQ-30", "REQ-31", "REQ-32", "REQ-33", "REQ-34", "REQ-35", "REQ-36", "REQ-37", "REQ-38", "REQ-39", "REQ-40", "REQ-41", "REQ-48"]
+invariants = ["INV-1", "INV-4", "INV-5", "INV-7", "INV-8", "INV-9", "INV-10"]
+context = ["_bmad-output/ux-mockups-v2/EXPERIENCE.md", "_bmad-output/ux-mockups-v2/DESIGN.md", "_bmad-output/ux-mockups-v2/mockups/07-chat-states.html", "_bmad-output/ux-mockups-v2/mockups/08-command-palette.html", "_bmad-output/ux-mockups-v2/mockups/01-dashboard.html", "_bmad-output/tech-evaluation-agent-library/tech-evaluation-agent-library.md", ".worklog/README.md", "README.md"]
+references = ["design — _bmad-output/ux-mockups-v2/EXPERIENCE.md#chat-concept-the-tutor-as-a-pair-planner", "design — _bmad-output/ux-mockups-v2/EXPERIENCE.md#thread-item-kinds", "design — _bmad-output/ux-mockups-v2/EXPERIENCE.md#slash-commands-and-the-command-menu", "design — _bmad-output/ux-mockups-v2/EXPERIENCE.md#key-flows", "design — _bmad-output/ux-mockups-v2/mockups/07-chat-states.html", "design — _bmad-output/ux-mockups-v2/mockups/08-command-palette.html"]
+after = [4]
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 6
+type = "story"
+title = "The submission package is complete and checked"
+description = "The repo carries the demo script, AGENTS.md, a final worklog, scrubbed session logs and crate metadata, and the pre-submit checks pass. A person records the video and submits."
+verify = "Run the pre-submit commands: each D1-D6 grep lists commits, the worklog is under 200 lines, and a grep of logs finds no local paths, emails, account IDs or keys."
+covers = ["REQ-42", "REQ-43", "REQ-44", "REQ-45", "REQ-46", "REQ-47"]
+okrs = ["OKR-1"]
+invariants = ["INV-3", "INV-8", "INV-9"]
+context = ["docs/CHALLENGE.md", ".worklog/README.md", "README.md", "_bmad-output/brainstorm-agentic-learning-path/brainstorm-agentic-learning-path.md", "Cargo.toml"]
+references = ["rules — docs/CHALLENGE.md, section Submission checklist", "intent — _bmad-output/brainstorm-agentic-learning-path/brainstorm-agentic-learning-path.md, section 6"]
+after = [5]
+hitl = true
+risk = "medium"
+refine = true

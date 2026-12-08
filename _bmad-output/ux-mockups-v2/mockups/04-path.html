@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Path - skillpath v2 mockup</title>
+<style>
+/* skillpath v2 mockup CSS. Tokens: shadcn/ui CSS variables (HSL triplets), see ../DESIGN.md.
+   Utilities below the base layer are generated only for the classes this page uses,
+   the same output the Tailwind standalone CLI would produce. Theme: follows the OS;
+   mock-only #light / #dark URL fragments force a theme (pure CSS). */
+:root{--font-sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+--font-mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;--radius:0.5rem;color-scheme:light;--background:0 0% 100%;--foreground:240 10% 3.9%;--card:0 0% 100%;--card-foreground:240 10% 3.9%;--popover:0 0% 100%;--popover-foreground:240 10% 3.9%;--primary:16 74% 41%;--primary-foreground:0 0% 100%;--secondary:240 4.8% 95.9%;--secondary-foreground:240 5.9% 10%;--muted:240 4.8% 95.9%;--muted-foreground:240 3.8% 42%;--accent:240 4.8% 95.9%;--accent-foreground:240 5.9% 10%;--destructive:0 72% 45%;--destructive-foreground:0 0% 100%;--border:240 5.9% 90%;--input:240 5.9% 88%;--ring:16 74% 41%;--success:152 52% 29%;--success-muted:146 45% 93%;--warning:38 100% 27%;--warning-muted:43 89% 92%;--info:221 69% 45%;--info-muted:220 78% 95%;--sidebar:240 4.8% 97.5%;--sidebar-foreground:240 5.3% 26%;--sidebar-accent:240 4.8% 93%;--sidebar-border:240 5.9% 90%;--code:240 4.8% 96.5%;}
+@media (prefers-color-scheme:dark){:root:not(:has(#light:target)){color-scheme:dark;--background:240 10% 3.9%;--foreground:0 0% 98%;--card:240 7% 6%;--card-foreground:0 0% 98%;--popover:240 7% 7%;--popover-foreground:0 0% 98%;--primary:18 82% 65%;--primary-foreground:240 10% 6%;--secondary:240 3.7% 15.9%;--secondary-foreground:0 0% 98%;--muted:240 3.7% 15.9%;--muted-foreground:240 5% 66%;--accent:240 3.7% 15.9%;--accent-foreground:0 0% 98%;--destructive:0 80% 66%;--destructive-foreground:240 10% 6%;--border:240 3.7% 17%;--input:240 3.7% 20%;--ring:18 82% 65%;--success:145 50% 62%;--success-muted:145 35% 13%;--warning:43 74% 57%;--warning-muted:43 55% 12%;--info:218 100% 77%;--info-muted:220 42% 17%;--sidebar:240 6% 5.5%;--sidebar-foreground:240 4.8% 85%;--sidebar-accent:240 3.7% 14%;--sidebar-border:240 3.7% 15.9%;--code:240 5% 9%;}}
+:root:has(#dark:target),.dark{color-scheme:dark;--background:240 10% 3.9%;--foreground:0 0% 98%;--card:240 7% 6%;--card-foreground:0 0% 98%;--popover:240 7% 7%;--popover-foreground:0 0% 98%;--primary:18 82% 65%;--primary-foreground:240 10% 6%;--secondary:240 3.7% 15.9%;--secondary-foreground:0 0% 98%;--muted:240 3.7% 15.9%;--muted-foreground:240 5% 66%;--accent:240 3.7% 15.9%;--accent-foreground:0 0% 98%;--destructive:0 80% 66%;--destructive-foreground:240 10% 6%;--border:240 3.7% 17%;--input:240 3.7% 20%;--ring:18 82% 65%;--success:145 50% 62%;--success-muted:145 35% 13%;--warning:43 74% 57%;--warning-muted:43 55% 12%;--info:218 100% 77%;--info-muted:220 42% 17%;--sidebar:240 6% 5.5%;--sidebar-foreground:240 4.8% 85%;--sidebar-accent:240 3.7% 14%;--sidebar-border:240 3.7% 15.9%;--code:240 5% 9%;}
+*,::before,::after{box-sizing:border-box;border-width:0;border-style:solid;border-color:hsl(var(--border))}
+html{line-height:1.5;-webkit-text-size-adjust:100%;font-family:var(--font-sans)}
+body{margin:0;background:hsl(var(--background));color:hsl(var(--foreground));font-size:16px}
+h1,h2,h3,h4,p,pre,figure,blockquote,dl,dd,ul,ol,fieldset{margin:0;padding:0}
+fieldset{border:0;min-width:0} legend{padding:0}
+ul,ol{list-style:none}
+h1,h2,h3,h4{font-size:inherit;font-weight:inherit}
+a{color:inherit;text-decoration:inherit}
+button,input,select,textarea{font:inherit;color:inherit;margin:0;background:transparent;line-height:inherit}
+button{cursor:pointer}
+svg{display:block;flex-shrink:0}
+table{border-collapse:collapse;width:100%}
+code,pre,kbd,samp{font-family:var(--font-mono)}
+input[type=radio],input[type=checkbox]{accent-color:hsl(var(--primary));width:1rem;height:1rem}
+select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 15px) 50%,calc(100% - 10px) 50%;background-size:5px 5px;background-repeat:no-repeat}
+:focus-visible{outline:2px solid hsl(var(--ring));outline-offset:2px}
+summary{list-style:none;cursor:pointer}
+summary::-webkit-details-marker{display:none}
+details[open] > summary .chev{transform:rotate(90deg)}
+.chev{transition:transform .15s}
+::placeholder{color:hsl(var(--muted-foreground))}
+@keyframes pulse{50%{opacity:.5}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes blink{50%{opacity:0}}
+.caret{display:inline-block;width:.45em;height:1.05em;margin-left:1px;background:hsl(var(--foreground));vertical-align:text-bottom;animation:blink 1s steps(1) infinite}
+.code{background:hsl(var(--code));border:1px solid hsl(var(--border));border-radius:calc(var(--radius) - 2px);padding:.625rem .75rem;font-size:.8125rem;line-height:1.55;overflow-x:auto;white-space:pre}
+.ic{background:hsl(var(--muted));border-radius:4px;padding:.05em .3em;font-size:.86em;font-family:var(--font-mono)}
+.scroll-area{scrollbar-width:thin;scrollbar-color:hsl(var(--border)) transparent}
+.prose-chat p + p{margin-top:.5rem}
+.tok-k{color:hsl(var(--primary))} .tok-c{color:hsl(var(--muted-foreground))} .tok-e{color:hsl(var(--destructive))}
+form .ctx-nid{display:none}
+.backdrop{background:rgb(0 0 0 / .55)}
+.dotgrid{background-image:radial-gradient(hsl(var(--border)) 1px,transparent 1px);background-size:16px 16px}
+/* mock-only chrome: drop when porting (and set --mockbar to 0px) */
+:root{--mockbar:31px}
+.theme-anchor{position:absolute;top:0;left:0}
+.mock-bar{font-size:.75rem;background:hsl(var(--muted));color:hsl(var(--muted-foreground));border-bottom:1px dashed hsl(var(--border));padding:.375rem 1rem;display:flex;gap:.75rem;flex-wrap:wrap;align-items:center}
+.mock-bar a{text-decoration:underline;text-underline-offset:3px}
+.mock-label{font-size:.6875rem;text-transform:uppercase;letter-spacing:.08em;color:hsl(var(--muted-foreground));font-weight:600}
+.absolute{position:absolute}
+.antialiased{-webkit-font-smoothing:antialiased}
+.bg-background{background-color:hsl(var(--background))}
+.bg-background\/95{background-color:hsl(var(--background) / 0.95)}
+.bg-card{background-color:hsl(var(--card))}
+.bg-info{background-color:hsl(var(--info))}
+.bg-info-muted{background-color:hsl(var(--info-muted))}
+.bg-muted{background-color:hsl(var(--muted))}
+.bg-muted\/40{background-color:hsl(var(--muted) / 0.4)}
+.bg-muted\/50{background-color:hsl(var(--muted) / 0.5)}
+.bg-muted\/60{background-color:hsl(var(--muted) / 0.6)}
+.bg-primary{background-color:hsl(var(--primary))}
+.bg-primary\/10{background-color:hsl(var(--primary) / 0.1)}
+.bg-primary\/15{background-color:hsl(var(--primary) / 0.15)}
+.bg-sidebar{background-color:hsl(var(--sidebar))}
+.bg-sidebar-accent{background-color:hsl(var(--sidebar-accent))}
+.bg-success{background-color:hsl(var(--success))}
+.bg-transparent{background-color:transparent}
+.bg-warning{background-color:hsl(var(--warning))}
+.block{display:block}
+.border{border-width:1px}
+.border-b{border-bottom-width:1px}
+.border-dashed{border-style:dashed}
+.border-input{border-color:hsl(var(--input))}
+.border-l-4{border-left-width:4px}
+.border-l-info{border-left-color:hsl(var(--info))}
+.border-l-success{border-left-color:hsl(var(--success))}
+.border-l-warning{border-left-color:hsl(var(--warning))}
+.border-primary{border-color:hsl(var(--primary))}
+.border-primary\/30{border-color:hsl(var(--primary) / 0.3)}
+.border-primary\/40{border-color:hsl(var(--primary) / 0.4)}
+.border-r{border-right-width:1px}
+.border-t{border-top-width:1px}
+.border-transparent{border-color:transparent}
+.break-words{overflow-wrap:break-word}
+.flex{display:flex}
+.flex-1{flex:1 1 0%}
+.flex-col{flex-direction:column}
+.flex-wrap{flex-wrap:wrap}
+.focus-visible\:outline-none:focus-visible{outline:2px solid transparent;outline-offset:2px}
+.focus-visible\:ring-1:focus-visible{box-shadow:0 0 0 1px var(--tw-ring-color, hsl(var(--ring)))}
+.focus-visible\:ring-ring:focus-visible{--tw-ring-color:hsl(var(--ring))}
+.focus-within\:ring-1:focus-within{box-shadow:0 0 0 1px var(--tw-ring-color, hsl(var(--ring)))}
+.font-bold{font-weight:700}
+.font-medium{font-weight:500}
+.font-mono{font-family:var(--font-mono)}
+.font-normal{font-weight:400}
+.font-semibold{font-weight:600}
+.gap-0\.5{gap:0.125rem}
+.gap-1{gap:0.25rem}
+.gap-1\.5{gap:0.375rem}
+.gap-2{gap:0.5rem}
+.gap-3{gap:0.75rem}
+.gap-x-1\.5{column-gap:0.375rem}
+.grid{display:grid}
+.grid-cols-1{grid-template-columns:repeat(1,minmax(0,1fr))}
+.h-14{height:3.5rem}
+.h-2{height:0.5rem}
+.h-3{height:0.75rem}
+.h-5{height:1.25rem}
+.h-7{height:1.75rem}
+.h-8{height:2rem}
+.h-9{height:2.25rem}
+.h-full{height:100%}
+.hidden{display:none}
+.hover\:bg-accent:hover{background-color:hsl(var(--accent))}
+.hover\:bg-primary\/90:hover{background-color:hsl(var(--primary) / 0.9)}
+.hover\:bg-sidebar-accent:hover{background-color:hsl(var(--sidebar-accent))}
+.hover\:text-accent-foreground:hover{color:hsl(var(--accent-foreground))}
+.hover\:text-foreground:hover{color:hsl(var(--foreground))}
+.inline-flex{display:inline-flex}
+.inset-0{inset:0}
+.items-baseline{align-items:baseline}
+.items-center{align-items:center}
+.items-end{align-items:flex-end}
+.justify-between{justify-content:space-between}
+.justify-center{justify-content:center}
+.justify-end{justify-content:flex-end}
+.leading-\[18px\]{line-height:18px}
+.leading-relaxed{line-height:1.625}
+.leading-tight{line-height:1.25}
+.line-through{text-decoration-line:line-through}
+.max-w-5xl{max-width:64rem}
+.max-w-\[88\%\]{max-width:88%}
+.max-w-full{max-width:100%}
+.mb-1{margin-bottom:0.25rem}
+.mb-6{margin-bottom:1.5rem}
+.min-w-0{min-width:0}
+.ml-0\.5{margin-left:0.125rem}
+.ml-1{margin-left:0.25rem}
+.ml-auto{margin-left:auto}
+.mr-1{margin-right:0.25rem}
+.mt-1{margin-top:0.25rem}
+.mt-2{margin-top:0.5rem}
+.mt-4{margin-top:1rem}
+.mt-5{margin-top:1.25rem}
+.mt-auto{margin-top:auto}
+.mx-3{margin-left:0.75rem;margin-right:0.75rem}
+.mx-auto{margin-left:auto;margin-right:auto}
+.outline-none{outline:2px solid transparent;outline-offset:2px}
+.overflow-hidden{overflow:hidden}
+.overflow-x-auto{overflow-x:auto}
+.overflow-y-auto{overflow-y:auto}
+.p-1{padding:0.25rem}
+.p-2\.5{padding:0.625rem}
+.p-3{padding:0.75rem}
+.p-4{padding:1rem}
+.p-5{padding:1.25rem}
+.pb-1{padding-bottom:0.25rem}
+.pb-2{padding-bottom:0.5rem}
+.pl-2{padding-left:0.5rem}
+.px-1{padding-left:0.25rem;padding-right:0.25rem}
+.px-1\.5{padding-left:0.375rem;padding-right:0.375rem}
+.px-2{padding-left:0.5rem;padding-right:0.5rem}
+.px-2\.5{padding-left:0.625rem;padding-right:0.625rem}
+.px-3{padding-left:0.75rem;padding-right:0.75rem}
+.px-4{padding-left:1rem;padding-right:1rem}
+.px-5{padding-left:1.25rem;padding-right:1.25rem}
+.py-0\.5{padding-top:0.125rem;padding-bottom:0.125rem}
+.py-1{padding-top:0.25rem;padding-bottom:0.25rem}
+.py-1\.5{padding-top:0.375rem;padding-bottom:0.375rem}
+.py-2{padding-top:0.5rem;padding-bottom:0.5rem}
+.py-3{padding-top:0.75rem;padding-bottom:0.75rem}
+.relative{position:relative}
+.resize-none{resize:none}
+.ring-2{box-shadow:0 0 0 2px var(--tw-ring-color, hsl(var(--ring)))}
+.ring-ring{--tw-ring-color:hsl(var(--ring))}
+.rounded{border-radius:0.25rem}
+.rounded-full{border-radius:9999px}
+.rounded-lg{border-radius:var(--radius)}
+.rounded-md{border-radius:calc(var(--radius) - 2px)}
+.rounded-sm{border-radius:calc(var(--radius) - 4px)}
+.rounded-xl{border-radius:calc(var(--radius) + 4px)}
+.shadow{box-shadow:0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)}
+.shadow-md{box-shadow:0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)}
+.shadow-sm{box-shadow:0 1px 2px 0 rgb(0 0 0 / 0.05)}
+.shrink-0{flex-shrink:0}
+.size-2{width:0.5rem;height:0.5rem}
+.size-3{width:0.75rem;height:0.75rem}
+.size-3\.5{width:0.875rem;height:0.875rem}
+.size-4{width:1rem;height:1rem}
+.size-6{width:1.5rem;height:1.5rem}
+.size-7{width:1.75rem;height:1.75rem}
+.size-8{width:2rem;height:2rem}
+.space-y-0\.5 > :not([hidden]) ~ :not([hidden]){margin-top:0.125rem}
+.space-y-2 > :not([hidden]) ~ :not([hidden]){margin-top:0.5rem}
+.space-y-4 > :not([hidden]) ~ :not([hidden]){margin-top:1rem}
+.space-y-5 > :not([hidden]) ~ :not([hidden]){margin-top:1.25rem}
+.sticky{position:sticky}
+.tabular-nums{font-variant-numeric:tabular-nums}
+.text-2xl{font-size:1.5rem;line-height:2rem}
+.text-\[10px\]{font-size:10px}
+.text-\[11px\]{font-size:11px}
+.text-base{font-size:1rem;line-height:1.5rem}
+.text-border{color:hsl(var(--border))}
+.text-card-foreground{color:hsl(var(--card-foreground))}
+.text-foreground{color:hsl(var(--foreground))}
+.text-info{color:hsl(var(--info))}
+.text-left{text-align:left}
+.text-muted-foreground{color:hsl(var(--muted-foreground))}
+.text-muted-foreground\/60{color:hsl(var(--muted-foreground) / 0.6)}
+.text-primary{color:hsl(var(--primary))}
+.text-primary-foreground{color:hsl(var(--primary-foreground))}
+.text-sidebar-foreground{color:hsl(var(--sidebar-foreground))}
+.text-sm{font-size:0.875rem;line-height:1.25rem}
+.text-success{color:hsl(var(--success))}
+.text-xl{font-size:1.25rem;line-height:1.75rem}
+.text-xs{font-size:0.75rem;line-height:1rem}
+.top-0{top:0}
+.tracking-tight{letter-spacing:-0.025em}
+.transition-colors{transition-property:color,background-color,border-color;transition-duration:150ms}
+.truncate{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.underline{text-decoration-line:underline}
+.underline-offset-4{text-underline-offset:4px}
+.w-1{width:0.25rem}
+.w-full{width:100%}
+.whitespace-nowrap{white-space:nowrap}
+.z-10{z-index:10}
+@media (min-width:40rem){
+.sm\:inline{display:inline}
+.sm\:inline-flex{display:inline-flex}
+}
+@media (min-width:48rem){
+.md\:block{display:block}
+.md\:grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.md\:inline{display:inline}
+.md\:inline-flex{display:inline-flex}
+.md\:w-64{width:16rem}
+}
+@media (min-width:64rem){
+.lg\:col-start-2{grid-column-start:2}
+.lg\:flex{display:flex}
+.lg\:flex-col{flex-direction:column}
+.lg\:grid-cols-\[240px_1fr\]{grid-template-columns:240px 1fr}
+.lg\:h-\[calc\(100vh_-_var\(--mockbar\)\)\]{height:calc(100vh - var(--mockbar))}
+.lg\:hidden{display:none}
+.lg\:p-8{padding:2rem}
+.lg\:px-6{padding-left:1.5rem;padding-right:1.5rem}
+.lg\:sticky{position:sticky}
+.lg\:top-0{top:0}
+}
+@media (min-width:80rem){
+.xl\:border-l{border-left-width:1px}
+.xl\:border-t-0{border-top-width:0}
+.xl\:col-start-3{grid-column-start:3}
+.xl\:grid-cols-\[240px_1fr_400px\]{grid-template-columns:240px 1fr 400px}
+.xl\:h-\[calc\(100vh_-_var\(--mockbar\)\)\]{height:calc(100vh - var(--mockbar))}
+.xl\:hidden{display:none}
+.xl\:row-start-1{grid-row-start:1}
+.xl\:sticky{position:sticky}
+.xl\:top-0{top:0}
+}
+</style>
+</head>
+<body class="antialiased">
+<span id="light" class="theme-anchor"></span><span id="dark" class="theme-anchor"></span>
+<div class="mock-bar"><strong>Mockup v2</strong><span>Path · map with step 5 selected, Tutor explanation pinned into the step detail</span><span class="ml-auto"></span>
+<a href="#light">light</a><a href="#dark">dark</a><a href="../index.html">all screens</a></div>
+<div class="grid grid-cols-1 lg:grid-cols-[240px_1fr] xl:grid-cols-[240px_1fr_400px]">
+<aside class="hidden border-r bg-sidebar text-sidebar-foreground lg:flex lg:flex-col lg:sticky lg:top-0 lg:h-[calc(100vh_-_var(--mockbar))]"><div class="flex h-14 items-center gap-2 px-4"><a href="01-dashboard.html" class="text-base font-bold tracking-tight text-foreground">skill<span class="text-primary">path</span></a><span class="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-foreground ml-auto text-[10px]">demo</span></div><div class="px-3"><button type="button" class="flex w-full items-center gap-2 rounded-md border bg-background px-2 py-1.5 text-left shadow-sm hover:bg-accent"><span class="relative flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-foreground text-xs font-semibold">S</span><span class="min-w-0 flex-1"><span class="block text-sm font-medium leading-tight text-foreground">Sam (demo)</span><span class="block truncate text-[11px] text-muted-foreground">Goal: Stack: Rust</span></span><svg class="size-3.5 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div><nav class="mt-4 px-3" aria-label="Main"><p class="px-2 pb-1 text-[11px] font-medium text-muted-foreground">Learn</p><ul class="space-y-0.5"><li><a href="01-dashboard.html" class="flex h-8 w-full items-center gap-2 rounded-md px-2 text-sm hover:bg-sidebar-accent hover:text-foreground "><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></svg>Next step</a></li><li><a href="04-path.html" class="flex h-8 w-full items-center gap-2 rounded-md px-2 text-sm hover:bg-sidebar-accent hover:text-foreground bg-sidebar-accent font-medium text-foreground" aria-current="page"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>Path</a></li><li><a href="03-gaps.html" class="flex h-8 w-full items-center gap-2 rounded-md px-2 text-sm hover:bg-sidebar-accent hover:text-foreground "><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Gaps<span class="ml-auto font-mono text-[11px] text-muted-foreground">11</span></a></li><li><a href="05-path-versions.html" class="flex h-8 w-full items-center gap-2 rounded-md px-2 text-sm hover:bg-sidebar-accent hover:text-foreground "><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M11 18H8a2 2 0 0 1-2-2V9"/></svg>Versions<span class="ml-auto font-mono text-[11px] text-muted-foreground">v2</span></a></li><li><a href="02-profile.html" class="flex h-8 w-full items-center gap-2 rounded-md px-2 text-sm hover:bg-sidebar-accent hover:text-foreground "><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M6 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/></svg>Profile</a></li></ul></nav><div class="mx-3 mt-5 rounded-lg border bg-background p-3"><div class="flex items-baseline justify-between text-xs"><span class="font-medium text-foreground">Path v2</span><span class="text-muted-foreground tabular-nums">3 of 11</span></div><div class="relative h-2 w-full overflow-hidden rounded-full bg-primary/15 mt-2" role="progressbar" aria-valuemin="0" aria-valuemax="11" aria-valuenow="3" aria-label="3 of 11 steps done"><div class="h-full bg-primary" style="width:27%"></div></div><p class="mt-2 text-[11px] text-muted-foreground">Next: Ownership and moves</p></div><div class="mt-auto space-y-2 p-3"><div class="rounded-lg border bg-background p-3 text-xs"><div class="flex items-center gap-2 font-medium text-foreground"><span class="size-2 rounded-full bg-success"></span>Agent on</div><p class="mt-1 text-[11px] text-muted-foreground">ClaudeTutor, last call ok 14:02</p><p class="mt-1 font-mono text-[10px] text-muted-foreground">AGENT_FAULT=none</p></div><p class="flex items-center gap-1 px-1 text-[11px] text-muted-foreground"><kbd class="inline-flex h-5 items-center rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground">Cmd</kbd><kbd class="inline-flex h-5 items-center rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground">K</kbd><span class="ml-1">commands and questions</span></p></div></aside>
+<div class="min-w-0">
+<header class="sticky top-0 z-10 flex h-14 items-center gap-3 border-b bg-background/95 px-4 lg:px-6"><a href="09-phone.html" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring hover:bg-accent hover:text-accent-foreground size-8 lg:hidden" aria-label="Open navigation"><svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></a><a href="01-dashboard.html" class="text-base font-bold tracking-tight lg:hidden">skill<span class="text-primary">path</span></a><nav aria-label="Breadcrumb" class="hidden text-sm text-muted-foreground md:block"><span class="">Learn</span> <span class="text-muted-foreground/60">/</span> <span class="font-medium text-foreground">Path</span></nav><a href="08-command-palette.html" class="ml-auto inline-flex h-8 items-center gap-2 rounded-md border bg-muted/50 px-2.5 text-sm text-muted-foreground shadow-sm hover:bg-accent md:w-64"><svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><span class="hidden whitespace-nowrap md:inline">Search or ask</span><span class="ml-auto hidden gap-0.5 md:inline-flex"><kbd class="inline-flex h-5 items-center rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground">Cmd</kbd><kbd class="inline-flex h-5 items-center rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground">K</kbd></span></a><span class="hidden sm:inline-flex"><span class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap "><span class="size-2 rounded-full bg-success"></span>Agent on</span></span><a href="#tutor" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground h-8 px-3 text-xs xl:hidden" ><svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>Tutor</a></header>
+<main class="mx-auto w-full max-w-5xl p-4 lg:p-8">
+<div class="mb-6 flex flex-wrap items-end gap-3"><div class="min-w-0 flex-1"><h1 class="text-2xl font-semibold tracking-tight">Your path</h1><p class="mt-1 text-sm text-muted-foreground">Stack: Rust · version 2 · 11 steps · prerequisites first</p></div><nav class="inline-flex h-9 items-center justify-center rounded-lg bg-muted p-1 text-muted-foreground "><a href="#" class="inline-flex items-center justify-center whitespace-nowrap rounded-md px-3 py-1 text-sm font-medium bg-background text-foreground shadow" aria-current="page">Map</a><a href="#" class="inline-flex items-center justify-center whitespace-nowrap rounded-md px-3 py-1 text-sm font-medium hover:text-foreground">List</a></nav><a href="05-path-versions.html" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground h-8 px-3 text-xs" ><svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M11 18H8a2 2 0 0 1-2-2V9"/></svg>Versions</a></div><div class="space-y-4"><div class="flex flex-wrap items-center gap-3 text-xs text-muted-foreground"><span class="inline-flex items-center gap-1"><span class="h-3 w-1 rounded-sm bg-warning"></span>False friend</span><span class="inline-flex items-center gap-1"><span class="h-3 w-1 rounded-sm bg-info"></span>New</span><span class="inline-flex items-center gap-1"><span class="h-3 w-1 rounded-sm bg-success"></span>Transfers</span><span class="ml-auto">Arrows: prerequisite first</span></div><div class="overflow-x-auto rounded-lg border dotgrid p-4"><div class="relative" style="width:732px;height:258px"><svg class="absolute inset-0 text-border" width="732" height="210" viewBox="0 0 732 210" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M112 29.0 C118.0 29.0 118.0 105.0 124 105.0" /><path d="M112 105.0 C118.0 105.0 118.0 105.0 124 105.0" /><path d="M112 181.0 C118.0 181.0 118.0 105.0 124 105.0" /><path d="M236 105.0 C242.0 105.0 242.0 29.0 248 29.0" /><path d="M112 181.0 C180.0 181.0 180.0 181.0 248 181.0" /><path d="M360 181.0 C366.0 181.0 366.0 181.0 372 181.0" /><path d="M360 29.0 C366.0 29.0 366.0 29.0 372 29.0" /><path d="M360 29.0 C428.0 29.0 428.0 29.0 496 29.0" /><path d="M484 29.0 C490.0 29.0 490.0 181.0 496 181.0" /><path d="M360 181.0 C428.0 181.0 428.0 181.0 496 181.0" /><path d="M608 29.0 C614.0 29.0 614.0 105.0 620 105.0" /><path d="M608 181.0 C614.0 181.0 614.0 105.0 620 105.0" /><path d="M484 181.0 C552.0 181.0 552.0 105.0 620 105.0" /></svg><a href="#step-1" class="absolute flex flex-col justify-center rounded-md border border-l-4 border-l-warning bg-muted/60 px-2 py-1 hover:bg-accent shadow-sm" style="left:0px;top:0px;width:112px;height:58px" aria-label="Step 1, null becomes Option, Done"><span class="flex items-center gap-1 text-[10px] font-semibold text-success">1 · Done</span><span class="text-[11px] leading-tight">null becomes Option</span></a><a href="#step-2" class="absolute flex flex-col justify-center rounded-md border border-l-4 border-l-warning bg-muted/60 px-2 py-1 hover:bg-accent shadow-sm" style="left:0px;top:76px;width:112px;height:58px" aria-label="Step 2, try/catch becomes Result, Done"><span class="flex items-center gap-1 text-[10px] font-semibold text-success">2 · Done</span><span class="text-[11px] leading-tight">try/catch becomes Result</span></a><a href="#step-3" class="absolute flex flex-col justify-center rounded-md border border-l-4 border-l-warning bg-muted/60 px-2 py-1 hover:bg-accent shadow-sm" style="left:0px;top:152px;width:112px;height:58px" aria-label="Step 3, Unions become enums, Done"><span class="flex items-center gap-1 text-[10px] font-semibold text-success">3 · Done</span><span class="text-[11px] leading-tight">Unions become enums</span></a><a href="#step-4" class="absolute flex flex-col justify-center rounded-md border border-l-4 border-l-info bg-card px-2 py-1 hover:bg-accent border-primary shadow-sm" style="left:124px;top:76px;width:112px;height:58px" aria-label="Step 4, Ownership and moves, Next"><span class="flex items-center gap-1 text-[10px] font-semibold text-primary">4 · Next</span><span class="text-[11px] leading-tight">Ownership and moves</span></a><a href="#step-5" class="absolute flex flex-col justify-center rounded-md border border-l-4 border-l-info bg-card px-2 py-1 hover:bg-accent ring-2 ring-ring" style="left:248px;top:0px;width:112px;height:58px" aria-label="Step 5, Borrowing: & and &mut, To do" aria-current="step"><span class="flex items-center gap-1 text-[10px] font-semibold text-muted-foreground">5 · To do</span><span class="text-[11px] leading-tight">Borrowing: & and &mut</span></a><a href="#step-6" class="absolute flex flex-col justify-center rounded-md border border-l-4 border-l-warning bg-card px-2 py-1 hover:bg-accent shadow-sm" style="left:248px;top:152px;width:112px;height:58px" aria-label="Step 6, Interfaces become traits, To do"><span class="flex items-center gap-1 text-[10px] font-semibold text-muted-foreground">6 · To do</span><span class="text-[11px] leading-tight">Interfaces become traits</span></a><a href="#step-7" class="absolute flex flex-col justify-center rounded-md border border-l-4 border-l-success bg-card px-2 py-1 hover:bg-accent shadow-sm" style="left:372px;top:152px;width:112px;height:58px" aria-label="Step 7, Generics with bounds, To do"><span class="flex items-center gap-1 text-[10px] font-semibold text-muted-foreground">7 · To do</span><span class="text-[11px] leading-tight">Generics with bounds</span></a><a href="#step-8" class="absolute flex flex-col justify-center rounded-md border border-l-4 border-l-warning bg-card px-2 py-1 hover:bg-accent shadow-sm" style="left:372px;top:0px;width:112px;height:58px" aria-label="Step 8, async/await, lazy Futures, To do"><span class="flex items-center gap-1 text-[10px] font-semibold text-muted-foreground">8 · To do</span><span class="text-[11px] leading-tight">async/await, lazy Futures</span></a><a href="#step-9" class="absolute flex flex-col justify-center rounded-md border border-l-4 border-l-info bg-card px-2 py-1 hover:bg-accent shadow-sm" style="left:496px;top:0px;width:112px;height:58px" aria-label="Step 9, Lifetimes, To do"><span class="flex items-center gap-1 text-[10px] font-semibold text-muted-foreground">9 · To do</span><span class="text-[11px] leading-tight">Lifetimes</span></a><a href="#step-10" class="absolute flex flex-col justify-center rounded-md border border-l-4 border-l-info bg-card px-2 py-1 hover:bg-accent shadow-sm" style="left:496px;top:152px;width:112px;height:58px" aria-label="Step 10, Send and Sync, To do"><span class="flex items-center gap-1 text-[10px] font-semibold text-muted-foreground">10 · To do</span><span class="text-[11px] leading-tight">Send and Sync</span></a><a href="#step-11" class="absolute flex flex-col justify-center rounded-md border border-l-4 border-l-success bg-card px-2 py-1 hover:bg-accent shadow-sm" style="left:620px;top:76px;width:112px;height:58px" aria-label="Step 11, Modules and crates, To do"><span class="flex items-center gap-1 text-[10px] font-semibold text-muted-foreground">11 · To do</span><span class="text-[11px] leading-tight">Modules and crates</span></a><div role="tooltip" class="absolute z-10 rounded-md bg-primary px-2.5 py-1.5 text-[11px] text-primary-foreground shadow-md" style="left:432px;top:66px;width:172px">Lifetimes · New · needs step 5. Dropped if your goal becomes an axum API.</div></div></div><div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><span class="font-medium text-foreground">Skipped</span><span class="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-foreground line-through">Iterators: map and filter</span><span class="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-foreground line-through">Closures</span><span>You know this from TypeScript (level 5).</span></div><div class="rounded-xl border bg-card text-card-foreground shadow-sm "><div class="flex flex-wrap items-center gap-2 border-b px-5 py-3"><span class="text-xs text-muted-foreground">Step 5 of 11</span><span class="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-semibold whitespace-nowrap border-transparent bg-info-muted text-info rounded-full">New</span><span class="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-foreground ">To do</span><span class="inline-flex items-center gap-1 rounded-sm border px-1.5 font-mono text-[11px] leading-[18px] font-semibold text-muted-foreground"><span class="font-normal text-muted-foreground">source:</span>graph</span><span class="ml-auto"><nav class="inline-flex h-9 items-center justify-center rounded-lg bg-muted p-1 text-muted-foreground "><a href="#" class="inline-flex items-center justify-center whitespace-nowrap rounded-md px-3 py-1 text-sm font-medium hover:text-foreground">From the graph</a><a href="#" class="inline-flex items-center justify-center whitespace-nowrap rounded-md px-3 py-1 text-sm font-medium bg-background text-foreground shadow" aria-current="page">In your terms</a></nav></span></div><div class="space-y-4 p-5" id="step-5"><h2 class="text-xl font-semibold tracking-tight">Borrowing: &amp; and &amp;mut</h2><div class="flex items-center gap-2"><p class="text-xs font-semibold">Explained from your TypeScript</p><span class="inline-flex items-center gap-1 rounded-sm border px-1.5 font-mono text-[11px] leading-[18px] font-semibold border-primary/40 text-primary"><span class="font-normal text-muted-foreground">source:</span>agent</span><span class="text-[11px] text-muted-foreground">written by the Tutor at 14:12, pinned to this step</span></div><div class="rounded-lg border bg-card p-2.5 shadow-sm"><div class="grid md:grid-cols-2 gap-2"><div class="min-w-0"><div class="mb-1 flex items-center justify-between"><span class="text-[11px] font-semibold text-muted-foreground">What you write today</span><span class="font-mono text-[10px] text-muted-foreground">TypeScript</span></div><pre class="code text-[11px]">function addTag(list: string[], tag: string) {
+  list.push(tag);   // every holder sees it
+}
+const tags = [&quot;rust&quot;];
+const view = tags;  // same array
+addTag(tags, &quot;axum&quot;);
+console.log(view);  // rust, axum</pre></div><div class="min-w-0"><div class="mb-1 flex items-center justify-between"><span class="text-[11px] font-semibold text-muted-foreground">The same idea in Rust</span><span class="font-mono text-[10px] text-muted-foreground">Rust</span></div><pre class="code text-[11px]">fn add_tag(list: &amp;mut Vec&lt;String&gt;, tag: &amp;str) {
+    list.push(tag.to_string());
+}
+let mut tags = vec![&quot;rust&quot;.to_string()];
+let view = &amp;tags;            // borrow
+add_tag(&amp;mut tags, &quot;axum&quot;);  // E0502
+println!(&quot;{:?}&quot;, view);</pre></div></div><p class="mt-2 text-xs text-muted-foreground">Does not compile: <code class="ic">tags</code> is borrowed by <code class="ic">view</code> while <code class="ic">add_tag</code> needs it mutable. Many readers or one writer, never both. TypeScript lets the shared array change under <code class="ic">view</code>.</p></div><div class="rounded-lg border p-3"><p class="text-xs font-semibold text-muted-foreground">Check question</p><p class="mt-1 text-sm">Can you hold <code class="ic">&amp;v</code> and call <code class="ic">v.push(1)</code> while it is alive?</p></div><div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">Closes <a href="#" class="inline-flex items-center gap-1 whitespace-nowrap rounded-sm border border-dashed px-1.5 font-mono text-[11px] leading-[18px] text-muted-foreground hover:bg-accent hover:text-foreground">rust.borrowing</a><span>·</span><a class="inline-flex items-center gap-1 underline underline-offset-4" href="#"><svg class="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>The Book, ch. 4.2</a></div></div><div class="flex flex-wrap gap-2 border-t px-5 py-3"><a href="06-step-check.html" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring bg-primary text-primary-foreground shadow hover:bg-primary/90 h-9 px-4 py-2" >Answer the check question</a><button type="button" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground h-9 px-4 py-2" >I already know this</button><a href="#tutor" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring hover:bg-accent hover:text-accent-foreground h-9 px-4 py-2 ml-auto" ><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>Ask about this step</a></div></div></div>
+</main>
+</div>
+<aside id="tutor" aria-label="Tutor" class="flex flex-col border-t bg-background lg:col-start-2 xl:col-start-3 xl:row-start-1 xl:sticky xl:top-0 xl:h-[calc(100vh_-_var(--mockbar))] xl:border-l xl:border-t-0"><div class="flex h-14 shrink-0 items-center gap-2 border-b px-4"><svg class="size-4 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><div class="min-w-0"><h2 class="text-sm font-semibold leading-tight">Tutor</h2><p class="truncate text-[11px] text-muted-foreground">Thread on path v2 · explain</p></div><span class="ml-auto"><span class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap "><span class="size-2 rounded-full bg-success"></span>Agent on</span></span><button type="button" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring hover:bg-accent hover:text-accent-foreground size-8" aria-label="Thread history" title="Thread history"><svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M11 18H8a2 2 0 0 1-2-2V9"/></svg></button></div><ol class="scroll-area flex-1 space-y-5 overflow-y-auto p-4" id="thread"><li><div class="flex flex-col items-end gap-1"><div class="mb-1 flex justify-end"><span class="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md border border-primary/30 bg-primary/10 px-2 py-0.5 text-xs"><svg class="size-3 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg><span class="whitespace-nowrap text-muted-foreground">Step 5</span><span class="truncate font-medium">Borrowing: &amp; and &amp;mut</span></span></div><div class="max-w-[88%] rounded-lg bg-muted px-3 py-2 text-sm "><span class="mr-1 rounded bg-primary/15 px-1 font-mono text-xs text-primary">/explain</span>Explain this with code I would write.</div><div class="flex items-center gap-1"><span class="text-[11px] text-muted-foreground">You · 14:12</span></div></div></li><li><div class="flex flex-col gap-2" aria-live="off"><div class="flex items-center gap-2"><span class="relative flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary text-primary-foreground text-xs font-semibold">T</span><span class="text-xs font-semibold">Tutor</span><span class="inline-flex items-center gap-1 rounded-sm border px-1.5 font-mono text-[11px] leading-[18px] font-semibold border-primary/40 text-primary"><span class="font-normal text-muted-foreground">source:</span>agent</span><span class="ml-auto text-[11px] text-muted-foreground">14:12</span></div><details class="group rounded-md border bg-muted/40 font-mono text-[11px] leading-[18px]"><summary class="flex items-center gap-1.5 px-2 py-1 text-muted-foreground hover:text-foreground"><svg class="size-3 chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg><svg class="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg><span class="whitespace-nowrap text-foreground">agent used 3 tools:</span><span class="truncate">read_profile, transfer_table, read_step</span><span class="ml-auto whitespace-nowrap pl-2 text-muted-foreground tabular-nums">3.8 s</span></summary><ul class="border-t px-2 py-1"><li class="flex flex-wrap items-center gap-x-1.5 py-0.5"><svg class="size-3 text-success" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="text-foreground">read_profile</span><span class="break-words text-muted-foreground">()</span><span class="min-w-0 break-words text-muted-foreground">TypeScript 5, React 4</span><span class="ml-auto shrink-0 text-muted-foreground tabular-nums">5 ms</span></li><li class="flex flex-wrap items-center gap-x-1.5 py-0.5"><svg class="size-3 text-success" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="text-foreground">transfer_table</span><span class="break-words text-muted-foreground">(rust.borrowing)</span><span class="min-w-0 break-words text-muted-foreground">anchor: shared mutable objects</span><span class="ml-auto shrink-0 text-muted-foreground tabular-nums">2 ms</span></li><li class="flex flex-wrap items-center gap-x-1.5 py-0.5"><svg class="size-3 text-success" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="text-foreground">read_step</span><span class="break-words text-muted-foreground">(5)</span><span class="min-w-0 break-words text-muted-foreground">Borrowing: &amp; and &amp;mut</span><span class="ml-auto shrink-0 text-muted-foreground tabular-nums">3 ms</span></li></ul></details><div class="prose-chat text-sm leading-relaxed"><p>In your terms: <code class="ic">&amp;</code> is a read-only view the compiler enforces, and <code class="ic">&amp;mut</code> is holding the only handle while you change something. In TypeScript the shared array just changes under the other name.</p></div><div class="flex flex-wrap items-center gap-1"><span class="text-[11px] text-muted-foreground">Cites</span><a href="#" class="inline-flex items-center gap-1 whitespace-nowrap rounded-sm border border-dashed px-1.5 font-mono text-[11px] leading-[18px] text-muted-foreground hover:bg-accent hover:text-foreground">rust.borrowing</a><a href="#" class="inline-flex items-center gap-1 whitespace-nowrap rounded-sm border border-dashed px-1.5 font-mono text-[11px] leading-[18px] text-muted-foreground hover:bg-accent hover:text-foreground">step 5</a></div></div></li><li><div class="rounded-lg border bg-card p-2.5 shadow-sm"><div class="grid grid-cols-1 gap-2"><div class="min-w-0"><div class="mb-1 flex items-center justify-between"><span class="text-[11px] font-semibold text-muted-foreground">What you write today</span><span class="font-mono text-[10px] text-muted-foreground">TypeScript</span></div><pre class="code text-[11px]">function addTag(list: string[], tag: string) {
+  list.push(tag);   // every holder sees it
+}
+const tags = [&quot;rust&quot;];
+const view = tags;  // same array
+addTag(tags, &quot;axum&quot;);
+console.log(view);  // rust, axum</pre></div><div class="min-w-0"><div class="mb-1 flex items-center justify-between"><span class="text-[11px] font-semibold text-muted-foreground">The same idea in Rust</span><span class="font-mono text-[10px] text-muted-foreground">Rust</span></div><pre class="code text-[11px]">fn add_tag(list: &amp;mut Vec&lt;String&gt;, tag: &amp;str) {
+    list.push(tag.to_string());
+}
+let mut tags = vec![&quot;rust&quot;.to_string()];
+let view = &amp;tags;            // borrow
+add_tag(&amp;mut tags, &quot;axum&quot;);  // E0502
+println!(&quot;{:?}&quot;, view);</pre></div></div><p class="mt-2 text-xs text-muted-foreground">Pinned to step 5 as "In your terms". Open the step to see it side by side.</p></div></li><li><div class="flex flex-col gap-2" aria-live="off"><div class="flex items-center gap-2"><span class="relative flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary text-primary-foreground text-xs font-semibold">T</span><span class="text-xs font-semibold">Tutor</span><span class="inline-flex items-center gap-1 rounded-sm border px-1.5 font-mono text-[11px] leading-[18px] font-semibold border-primary/40 text-primary"><span class="font-normal text-muted-foreground">source:</span>agent</span><span class="ml-auto text-[11px] text-muted-foreground">14:12</span></div><div class="prose-chat text-sm leading-relaxed"><p>Want the one-line fix too, or a quick check first?</p></div><div class="flex flex-wrap gap-1.5"><button type="button" class="inline-flex h-7 items-center gap-1 rounded-full border bg-background px-2.5 text-xs hover:bg-accent">Show the fix</button><button type="button" class="inline-flex h-7 items-center gap-1 rounded-full border bg-background px-2.5 text-xs hover:bg-accent">Quiz me</button><button type="button" class="inline-flex h-7 items-center gap-1 rounded-full border bg-background px-2.5 text-xs hover:bg-accent">Explain with React state</button></div></div></li></ol><form method="post" action="/chat" class="space-y-2 border-t bg-background p-3"><input type="hidden" name="context" value="step:4"><div class="flex items-center gap-2"><span class="whitespace-nowrap text-[11px] text-muted-foreground">Asking about</span><span class="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md border border-primary/30 bg-primary/10 px-2 py-0.5 text-xs"><svg class="size-3 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg><span class="whitespace-nowrap text-muted-foreground">Step 5</span><span class="truncate font-medium">Borrowing: &amp; and &amp;mut</span><span class="ctx-nid hidden font-mono text-[11px] text-muted-foreground sm:inline">rust.borrowing</span><button type="button" class="ml-0.5 rounded-sm text-muted-foreground hover:text-foreground" aria-label="Clear context"><svg class="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></span></div><div class="rounded-lg border border-input bg-background shadow-sm focus-within:ring-1"><textarea rows="2" name="text" class="block w-full resize-none bg-transparent px-3 py-2 text-sm outline-none" placeholder="Ask about this step, or type / for commands" aria-label="Message the Tutor"></textarea><div class="flex items-center gap-1 px-2 pb-2"><button type="button" class="rounded px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground">/explain</button><button type="button" class="rounded px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground">/quiz</button><button type="button" class="rounded px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground">/skip</button><button type="button" class="rounded px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground">/goal</button><span class="ml-auto"></span><button type="button" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring bg-primary text-primary-foreground shadow hover:bg-primary/90 size-8" aria-label="Send" type="submit"><svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></div></div></form></aside>
+</div>
+
+<script>/* optional: start threads scrolled to the latest message (htmx does this in the app) */
+document.querySelectorAll("#thread").forEach(function(t){t.scrollTop=t.scrollHeight});</script>
+</body>
+</html>

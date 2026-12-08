@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Command menu - skillpath v2 mockup</title>
+<style>
+/* skillpath v2 mockup CSS. Tokens: shadcn/ui CSS variables (HSL triplets), see ../DESIGN.md.
+   Utilities below the base layer are generated only for the classes this page uses,
+   the same output the Tailwind standalone CLI would produce. Theme: follows the OS;
+   mock-only #light / #dark URL fragments force a theme (pure CSS). */
+:root{--font-sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+--font-mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;--radius:0.5rem;color-scheme:light;--background:0 0% 100%;--foreground:240 10% 3.9%;--card:0 0% 100%;--card-foreground:240 10% 3.9%;--popover:0 0% 100%;--popover-foreground:240 10% 3.9%;--primary:16 74% 41%;--primary-foreground:0 0% 100%;--secondary:240 4.8% 95.9%;--secondary-foreground:240 5.9% 10%;--muted:240 4.8% 95.9%;--muted-foreground:240 3.8% 42%;--accent:240 4.8% 95.9%;--accent-foreground:240 5.9% 10%;--destructive:0 72% 45%;--destructive-foreground:0 0% 100%;--border:240 5.9% 90%;--input:240 5.9% 88%;--ring:16 74% 41%;--success:152 52% 29%;--success-muted:146 45% 93%;--warning:38 100% 27%;--warning-muted:43 89% 92%;--info:221 69% 45%;--info-muted:220 78% 95%;--sidebar:240 4.8% 97.5%;--sidebar-foreground:240 5.3% 26%;--sidebar-accent:240 4.8% 93%;--sidebar-border:240 5.9% 90%;--code:240 4.8% 96.5%;}
+@media (prefers-color-scheme:dark){:root:not(:has(#light:target)){color-scheme:dark;--background:240 10% 3.9%;--foreground:0 0% 98%;--card:240 7% 6%;--card-foreground:0 0% 98%;--popover:240 7% 7%;--popover-foreground:0 0% 98%;--primary:18 82% 65%;--primary-foreground:240 10% 6%;--secondary:240 3.7% 15.9%;--secondary-foreground:0 0% 98%;--muted:240 3.7% 15.9%;--muted-foreground:240 5% 66%;--accent:240 3.7% 15.9%;--accent-foreground:0 0% 98%;--destructive:0 80% 66%;--destructive-foreground:240 10% 6%;--border:240 3.7% 17%;--input:240 3.7% 20%;--ring:18 82% 65%;--success:145 50% 62%;--success-muted:145 35% 13%;--warning:43 74% 57%;--warning-muted:43 55% 12%;--info:218 100% 77%;--info-muted:220 42% 17%;--sidebar:240 6% 5.5%;--sidebar-foreground:240 4.8% 85%;--sidebar-accent:240 3.7% 14%;--sidebar-border:240 3.7% 15.9%;--code:240 5% 9%;}}
+:root:has(#dark:target),.dark{color-scheme:dark;--background:240 10% 3.9%;--foreground:0 0% 98%;--card:240 7% 6%;--card-foreground:0 0% 98%;--popover:240 7% 7%;--popover-foreground:0 0% 98%;--primary:18 82% 65%;--primary-foreground:240 10% 6%;--secondary:240 3.7% 15.9%;--secondary-foreground:0 0% 98%;--muted:240 3.7% 15.9%;--muted-foreground:240 5% 66%;--accent:240 3.7% 15.9%;--accent-foreground:0 0% 98%;--destructive:0 80% 66%;--destructive-foreground:240 10% 6%;--border:240 3.7% 17%;--input:240 3.7% 20%;--ring:18 82% 65%;--success:145 50% 62%;--success-muted:145 35% 13%;--warning:43 74% 57%;--warning-muted:43 55% 12%;--info:218 100% 77%;--info-muted:220 42% 17%;--sidebar:240 6% 5.5%;--sidebar-foreground:240 4.8% 85%;--sidebar-accent:240 3.7% 14%;--sidebar-border:240 3.7% 15.9%;--code:240 5% 9%;}
+*,::before,::after{box-sizing:border-box;border-width:0;border-style:solid;border-color:hsl(var(--border))}
+html{line-height:1.5;-webkit-text-size-adjust:100%;font-family:var(--font-sans)}
+body{margin:0;background:hsl(var(--background));color:hsl(var(--foreground));font-size:16px}
+h1,h2,h3,h4,p,pre,figure,blockquote,dl,dd,ul,ol,fieldset{margin:0;padding:0}
+fieldset{border:0;min-width:0} legend{padding:0}
+ul,ol{list-style:none}
+h1,h2,h3,h4{font-size:inherit;font-weight:inherit}
+a{color:inherit;text-decoration:inherit}
+button,input,select,textarea{font:inherit;color:inherit;margin:0;background:transparent;line-height:inherit}
+button{cursor:pointer}
+svg{display:block;flex-shrink:0}
+table{border-collapse:collapse;width:100%}
+code,pre,kbd,samp{font-family:var(--font-mono)}
+input[type=radio],input[type=checkbox]{accent-color:hsl(var(--primary));width:1rem;height:1rem}
+select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 15px) 50%,calc(100% - 10px) 50%;background-size:5px 5px;background-repeat:no-repeat}
+:focus-visible{outline:2px solid hsl(var(--ring));outline-offset:2px}
+summary{list-style:none;cursor:pointer}
+summary::-webkit-details-marker{display:none}
+details[open] > summary .chev{transform:rotate(90deg)}
+.chev{transition:transform .15s}
+::placeholder{color:hsl(var(--muted-foreground))}
+@keyframes pulse{50%{opacity:.5}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes blink{50%{opacity:0}}
+.caret{display:inline-block;width:.45em;height:1.05em;margin-left:1px;background:hsl(var(--foreground));vertical-align:text-bottom;animation:blink 1s steps(1) infinite}
+.code{background:hsl(var(--code));border:1px solid hsl(var(--border));border-radius:calc(var(--radius) - 2px);padding:.625rem .75rem;font-size:.8125rem;line-height:1.55;overflow-x:auto;white-space:pre}
+.ic{background:hsl(var(--muted));border-radius:4px;padding:.05em .3em;font-size:.86em;font-family:var(--font-mono)}
+.scroll-area{scrollbar-width:thin;scrollbar-color:hsl(var(--border)) transparent}
+.prose-chat p + p{margin-top:.5rem}
+.tok-k{color:hsl(var(--primary))} .tok-c{color:hsl(var(--muted-foreground))} .tok-e{color:hsl(var(--destructive))}
+form .ctx-nid{display:none}
+.backdrop{background:rgb(0 0 0 / .55)}
+.dotgrid{background-image:radial-gradient(hsl(var(--border)) 1px,transparent 1px);background-size:16px 16px}
+/* mock-only chrome: drop when porting (and set --mockbar to 0px) */
+:root{--mockbar:31px}
+.theme-anchor{position:absolute;top:0;left:0}
+.mock-bar{font-size:.75rem;background:hsl(var(--muted));color:hsl(var(--muted-foreground));border-bottom:1px dashed hsl(var(--border));padding:.375rem 1rem;display:flex;gap:.75rem;flex-wrap:wrap;align-items:center}
+.mock-bar a{text-decoration:underline;text-underline-offset:3px}
+.mock-label{font-size:.6875rem;text-transform:uppercase;letter-spacing:.08em;color:hsl(var(--muted-foreground));font-weight:600}
+.absolute{position:absolute}
+.antialiased{-webkit-font-smoothing:antialiased}
+.bg-accent{background-color:hsl(var(--accent))}
+.bg-background{background-color:hsl(var(--background))}
+.bg-background\/95{background-color:hsl(var(--background) / 0.95)}
+.bg-card{background-color:hsl(var(--card))}
+.bg-muted{background-color:hsl(var(--muted))}
+.bg-muted\/50{background-color:hsl(var(--muted) / 0.5)}
+.bg-popover{background-color:hsl(var(--popover))}
+.bg-primary{background-color:hsl(var(--primary))}
+.bg-primary\/15{background-color:hsl(var(--primary) / 0.15)}
+.bg-sidebar{background-color:hsl(var(--sidebar))}
+.bg-sidebar-accent{background-color:hsl(var(--sidebar-accent))}
+.bg-success{background-color:hsl(var(--success))}
+.bg-transparent{background-color:transparent}
+.block{display:block}
+.border{border-width:1px}
+.border-b{border-bottom-width:1px}
+.border-input{border-color:hsl(var(--input))}
+.border-r{border-right-width:1px}
+.border-t{border-top-width:1px}
+.flex{display:flex}
+.flex-1{flex:1 1 0%}
+.flex-wrap{flex-wrap:wrap}
+.focus-visible\:outline-none:focus-visible{outline:2px solid transparent;outline-offset:2px}
+.focus-visible\:ring-1:focus-visible{box-shadow:0 0 0 1px var(--tw-ring-color, hsl(var(--ring)))}
+.focus-visible\:ring-ring:focus-visible{--tw-ring-color:hsl(var(--ring))}
+.font-bold{font-weight:700}
+.font-medium{font-weight:500}
+.font-mono{font-family:var(--font-mono)}
+.font-semibold{font-weight:600}
+.gap-0\.5{gap:0.125rem}
+.gap-1{gap:0.25rem}
+.gap-1\.5{gap:0.375rem}
+.gap-2{gap:0.5rem}
+.gap-3{gap:0.75rem}
+.gap-6{gap:1.5rem}
+.grid{display:grid}
+.grid-cols-1{grid-template-columns:repeat(1,minmax(0,1fr))}
+.h-11{height:2.75rem}
+.h-14{height:3.5rem}
+.h-2{height:0.5rem}
+.h-20{height:5rem}
+.h-40{height:10rem}
+.h-5{height:1.25rem}
+.h-8{height:2rem}
+.h-full{height:100%}
+.hidden{display:none}
+.hover\:bg-accent:hover{background-color:hsl(var(--accent))}
+.hover\:bg-sidebar-accent:hover{background-color:hsl(var(--sidebar-accent))}
+.hover\:text-accent-foreground:hover{color:hsl(var(--accent-foreground))}
+.hover\:text-foreground:hover{color:hsl(var(--foreground))}
+.inline-flex{display:inline-flex}
+.inset-0{inset:0}
+.inset-x-0{left:0;right:0}
+.items-baseline{align-items:baseline}
+.items-center{align-items:center}
+.items-end{align-items:flex-end}
+.justify-between{justify-content:space-between}
+.justify-center{justify-content:center}
+.leading-tight{line-height:1.25}
+.max-h-\[420px\]{max-height:420px}
+.max-w-5xl{max-width:64rem}
+.max-w-md{max-width:28rem}
+.max-w-xl{max-width:36rem}
+.mb-6{margin-bottom:1.5rem}
+.min-h-\[600px\]{min-height:600px}
+.min-w-0{min-width:0}
+.ml-1{margin-left:0.25rem}
+.ml-2{margin-left:0.5rem}
+.ml-auto{margin-left:auto}
+.mt-1{margin-top:0.25rem}
+.mt-2{margin-top:0.5rem}
+.mt-4{margin-top:1rem}
+.mt-5{margin-top:1.25rem}
+.mt-8{margin-top:2rem}
+.mt-auto{margin-top:auto}
+.mx-3{margin-left:0.75rem;margin-right:0.75rem}
+.mx-auto{margin-left:auto;margin-right:auto}
+.opacity-50{opacity:.5}
+.opacity-60{opacity:.6}
+.outline-none{outline:2px solid transparent;outline-offset:2px}
+.overflow-hidden{overflow:hidden}
+.overflow-y-auto{overflow-y:auto}
+.p-3{padding:0.75rem}
+.p-4{padding:1rem}
+.p-5{padding:1.25rem}
+.p-6{padding:1.5rem}
+.pb-1{padding-bottom:0.25rem}
+.px-1{padding-left:0.25rem;padding-right:0.25rem}
+.px-1\.5{padding-left:0.375rem;padding-right:0.375rem}
+.px-2{padding-left:0.5rem;padding-right:0.5rem}
+.px-2\.5{padding-left:0.625rem;padding-right:0.625rem}
+.px-3{padding-left:0.75rem;padding-right:0.75rem}
+.px-4{padding-left:1rem;padding-right:1rem}
+.py-0\.5{padding-top:0.125rem;padding-bottom:0.125rem}
+.py-1{padding-top:0.25rem;padding-bottom:0.25rem}
+.py-1\.5{padding-top:0.375rem;padding-bottom:0.375rem}
+.py-2{padding-top:0.5rem;padding-bottom:0.5rem}
+.relative{position:relative}
+.rounded{border-radius:0.25rem}
+.rounded-full{border-radius:9999px}
+.rounded-lg{border-radius:var(--radius)}
+.rounded-md{border-radius:calc(var(--radius) - 2px)}
+.rounded-sm{border-radius:calc(var(--radius) - 4px)}
+.rounded-xl{border-radius:calc(var(--radius) + 4px)}
+.shadow-sm{box-shadow:0 1px 2px 0 rgb(0 0 0 / 0.05)}
+.shadow-xl{box-shadow:0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)}
+.shrink-0{flex-shrink:0}
+.size-2{width:0.5rem;height:0.5rem}
+.size-3{width:0.75rem;height:0.75rem}
+.size-3\.5{width:0.875rem;height:0.875rem}
+.size-4{width:1rem;height:1rem}
+.size-7{width:1.75rem;height:1.75rem}
+.size-8{width:2rem;height:2rem}
+.space-y-0\.5 > :not([hidden]) ~ :not([hidden]){margin-top:0.125rem}
+.space-y-2 > :not([hidden]) ~ :not([hidden]){margin-top:0.5rem}
+.space-y-4 > :not([hidden]) ~ :not([hidden]){margin-top:1rem}
+.sticky{position:sticky}
+.tabular-nums{font-variant-numeric:tabular-nums}
+.text-2xl{font-size:1.5rem;line-height:2rem}
+.text-\[10px\]{font-size:10px}
+.text-\[11px\]{font-size:11px}
+.text-accent-foreground{color:hsl(var(--accent-foreground))}
+.text-base{font-size:1rem;line-height:1.5rem}
+.text-card-foreground{color:hsl(var(--card-foreground))}
+.text-foreground{color:hsl(var(--foreground))}
+.text-left{text-align:left}
+.text-muted-foreground{color:hsl(var(--muted-foreground))}
+.text-muted-foreground\/60{color:hsl(var(--muted-foreground) / 0.6)}
+.text-popover-foreground{color:hsl(var(--popover-foreground))}
+.text-primary{color:hsl(var(--primary))}
+.text-sidebar-foreground{color:hsl(var(--sidebar-foreground))}
+.text-sm{font-size:0.875rem;line-height:1.25rem}
+.text-xl{font-size:1.25rem;line-height:1.75rem}
+.text-xs{font-size:0.75rem;line-height:1rem}
+.top-0{top:0}
+.top-8{top:2rem}
+.tracking-tight{letter-spacing:-0.025em}
+.transition-colors{transition-property:color,background-color,border-color;transition-duration:150ms}
+.truncate{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.w-full{width:100%}
+.whitespace-nowrap{white-space:nowrap}
+.z-10{z-index:10}
+@media (min-width:40rem){
+.sm\:inline-flex{display:inline-flex}
+}
+@media (min-width:48rem){
+.md\:block{display:block}
+.md\:inline{display:inline}
+.md\:inline-flex{display:inline-flex}
+.md\:w-64{width:16rem}
+}
+@media (min-width:64rem){
+.lg\:flex{display:flex}
+.lg\:flex-col{flex-direction:column}
+.lg\:grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.lg\:grid-cols-\[240px_1fr\]{grid-template-columns:240px 1fr}
+.lg\:h-\[calc\(100vh_-_var\(--mockbar\)\)\]{height:calc(100vh - var(--mockbar))}
+.lg\:hidden{display:none}
+.lg\:p-8{padding:2rem}
+.lg\:px-6{padding-left:1.5rem;padding-right:1.5rem}
+.lg\:sticky{position:sticky}
+.lg\:top-0{top:0}
+}
+@media (min-width:80rem){
+.xl\:hidden{display:none}
+}
+</style>
+</head>
+<body class="antialiased">
+<span id="light" class="theme-anchor"></span><span id="dark" class="theme-anchor"></span>
+<div class="mock-bar"><strong>Mockup v2</strong><span>Command menu (Cmd K): natural language and slash commands in one list</span><span class="ml-auto"></span>
+<a href="#light">light</a><a href="#dark">dark</a><a href="../index.html">all screens</a></div>
+<div class="grid grid-cols-1 lg:grid-cols-[240px_1fr]">
+<aside class="hidden border-r bg-sidebar text-sidebar-foreground lg:flex lg:flex-col lg:sticky lg:top-0 lg:h-[calc(100vh_-_var(--mockbar))]"><div class="flex h-14 items-center gap-2 px-4"><a href="01-dashboard.html" class="text-base font-bold tracking-tight text-foreground">skill<span class="text-primary">path</span></a><span class="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-foreground ml-auto text-[10px]">demo</span></div><div class="px-3"><button type="button" class="flex w-full items-center gap-2 rounded-md border bg-background px-2 py-1.5 text-left shadow-sm hover:bg-accent"><span class="relative flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-foreground text-xs font-semibold">S</span><span class="min-w-0 flex-1"><span class="block text-sm font-medium leading-tight text-foreground">Sam (demo)</span><span class="block truncate text-[11px] text-muted-foreground">Goal: Stack: Rust</span></span><svg class="size-3.5 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div><nav class="mt-4 px-3" aria-label="Main"><p class="px-2 pb-1 text-[11px] font-medium text-muted-foreground">Learn</p><ul class="space-y-0.5"><li><a href="01-dashboard.html" class="flex h-8 w-full items-center gap-2 rounded-md px-2 text-sm hover:bg-sidebar-accent hover:text-foreground bg-sidebar-accent font-medium text-foreground" aria-current="page"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></svg>Next step</a></li><li><a href="04-path.html" class="flex h-8 w-full items-center gap-2 rounded-md px-2 text-sm hover:bg-sidebar-accent hover:text-foreground "><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>Path</a></li><li><a href="03-gaps.html" class="flex h-8 w-full items-center gap-2 rounded-md px-2 text-sm hover:bg-sidebar-accent hover:text-foreground "><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Gaps<span class="ml-auto font-mono text-[11px] text-muted-foreground">11</span></a></li><li><a href="05-path-versions.html" class="flex h-8 w-full items-center gap-2 rounded-md px-2 text-sm hover:bg-sidebar-accent hover:text-foreground "><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M11 18H8a2 2 0 0 1-2-2V9"/></svg>Versions<span class="ml-auto font-mono text-[11px] text-muted-foreground">v2</span></a></li><li><a href="02-profile.html" class="flex h-8 w-full items-center gap-2 rounded-md px-2 text-sm hover:bg-sidebar-accent hover:text-foreground "><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M6 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/></svg>Profile</a></li></ul></nav><div class="mx-3 mt-5 rounded-lg border bg-background p-3"><div class="flex items-baseline justify-between text-xs"><span class="font-medium text-foreground">Path v2</span><span class="text-muted-foreground tabular-nums">3 of 11</span></div><div class="relative h-2 w-full overflow-hidden rounded-full bg-primary/15 mt-2" role="progressbar" aria-valuemin="0" aria-valuemax="11" aria-valuenow="3" aria-label="3 of 11 steps done"><div class="h-full bg-primary" style="width:27%"></div></div><p class="mt-2 text-[11px] text-muted-foreground">Next: Ownership and moves</p></div><div class="mt-auto space-y-2 p-3"><div class="rounded-lg border bg-background p-3 text-xs"><div class="flex items-center gap-2 font-medium text-foreground"><span class="size-2 rounded-full bg-success"></span>Agent on</div><p class="mt-1 text-[11px] text-muted-foreground">ClaudeTutor, last call ok 14:02</p><p class="mt-1 font-mono text-[10px] text-muted-foreground">AGENT_FAULT=none</p></div><p class="flex items-center gap-1 px-1 text-[11px] text-muted-foreground"><kbd class="inline-flex h-5 items-center rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground">Cmd</kbd><kbd class="inline-flex h-5 items-center rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground">K</kbd><span class="ml-1">commands and questions</span></p></div></aside>
+<div class="min-w-0">
+<header class="sticky top-0 z-10 flex h-14 items-center gap-3 border-b bg-background/95 px-4 lg:px-6"><a href="09-phone.html" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring hover:bg-accent hover:text-accent-foreground size-8 lg:hidden" aria-label="Open navigation"><svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></a><a href="01-dashboard.html" class="text-base font-bold tracking-tight lg:hidden">skill<span class="text-primary">path</span></a><nav aria-label="Breadcrumb" class="hidden text-sm text-muted-foreground md:block"><span class="">Learn</span> <span class="text-muted-foreground/60">/</span> <span class="font-medium text-foreground">Command menu</span></nav><a href="08-command-palette.html" class="ml-auto inline-flex h-8 items-center gap-2 rounded-md border bg-muted/50 px-2.5 text-sm text-muted-foreground shadow-sm hover:bg-accent md:w-64"><svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><span class="hidden whitespace-nowrap md:inline">Search or ask</span><span class="ml-auto hidden gap-0.5 md:inline-flex"><kbd class="inline-flex h-5 items-center rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground">Cmd</kbd><kbd class="inline-flex h-5 items-center rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground">K</kbd></span></a><span class="hidden sm:inline-flex"><span class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap "><span class="size-2 rounded-full bg-success"></span>Agent on</span></span><a href="#tutor" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground h-8 px-3 text-xs xl:hidden" ><svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>Tutor</a></header>
+<main class="mx-auto w-full max-w-5xl p-4 lg:p-8">
+<div class="mb-6 flex flex-wrap items-end gap-3"><div class="min-w-0 flex-1"><h1 class="text-2xl font-semibold tracking-tight">Command menu</h1><p class="mt-1 text-sm text-muted-foreground">Opens with <kbd class="inline-flex h-5 items-center rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground">Cmd</kbd> <kbd class="inline-flex h-5 items-center rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground">K</kbd> from anywhere, or the search box in the top bar. Without JS it is the page <span class="font-mono">/palette?q=</span>.</p></div></div><div class="relative min-h-[600px] overflow-hidden rounded-xl border p-6"><div class="space-y-4 opacity-60" aria-hidden="true"><div class="rounded-xl border bg-card text-card-foreground shadow-sm "><div class="p-5"><p class="text-xs text-muted-foreground">Next step · 4 of 11</p><p class="mt-1 text-xl font-semibold">Ownership and moves</p><div class="mt-4 h-20 rounded-lg bg-muted"></div></div></div><div class="rounded-xl border bg-card text-card-foreground shadow-sm "><div class="h-40 p-5"></div></div></div><div class="absolute inset-0 backdrop"></div><div class="absolute inset-x-0 top-8 flex justify-center px-4"><div role="dialog" aria-label="Command menu" class="w-full max-w-xl overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-xl "><div class="flex items-center gap-2 border-b px-3"><svg class="size-4 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="flex h-11 w-full bg-transparent text-sm outline-none" value="drop lifetimes, I am building an axum API" placeholder="Search, run a /command, or ask the Tutor" aria-label="Command"><kbd class="inline-flex h-5 items-center rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground">Esc</kbd></div><div class="max-h-[420px] overflow-y-auto"><div class="px-1 py-1"><p class="px-2 py-1.5 text-xs font-medium text-muted-foreground">Ask the Tutor</p><ul role="listbox"><li role="option" aria-selected="true" class="flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm bg-accent text-accent-foreground"><svg class="size-4 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span class="min-w-0"><span class="block truncate">Ask: drop lifetimes, I am building an axum API</span><span class="block text-[11px] text-muted-foreground">Proposes a change you review in the thread. Context: Step 4, Ownership and moves</span></span><span class="ml-auto font-mono text-[11px] text-muted-foreground">Enter</span></li></ul></div><div class="px-1 py-1"><p class="px-2 py-1.5 text-xs font-medium text-muted-foreground">Matching commands (no agent needed)</p><ul role="listbox"><li role="option" aria-selected="false" class="flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm "><svg class="size-4 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg><span class="min-w-0"><span class="block truncate">/goal Project: "Rust web API with axum"</span><span class="block text-[11px] text-muted-foreground">Dry run: +2 steps, -2 steps, 3 done carry over</span></span></li><li role="option" aria-selected="false" class="flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm "><svg class="size-4 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg><span class="min-w-0"><span class="block truncate">/remove-gap Lifetimes</span><span class="block text-[11px] text-muted-foreground">Dry run: path v3, 10 steps</span></span></li><li role="option" aria-selected="false" class="flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm "><svg class="size-4 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg><span class="min-w-0"><span class="block truncate">/explain Lifetimes</span></span></li></ul></div><div class="px-1 py-1"><p class="px-2 py-1.5 text-xs font-medium text-muted-foreground">Go to</p><ul role="listbox"><li role="option" aria-selected="false" class="flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm "><svg class="size-4 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg><span class="min-w-0"><span class="block truncate">Step 9: Lifetimes</span></span></li><li role="option" aria-selected="false" class="flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm "><svg class="size-4 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span class="min-w-0"><span class="block truncate">Gaps: Lifetimes</span></span></li></ul></div></div><div class="flex items-center gap-3 border-t px-3 py-2 text-[11px] text-muted-foreground"><kbd class="inline-flex h-5 items-center rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground">Up</kbd><kbd class="inline-flex h-5 items-center rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground">Down</kbd> move <kbd class="inline-flex h-5 items-center rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground">Enter</kbd> run <span class="ml-auto">Commands run without the agent. Questions go to the Tutor.</span></div></div></div></div><div class="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-2"><div class="space-y-2"><p class="mock-label">Typing /</p><div role="dialog" aria-label="Command menu" class="w-full max-w-xl overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-xl max-w-md"><div class="flex items-center gap-2 border-b px-3"><svg class="size-4 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="flex h-11 w-full bg-transparent text-sm outline-none" value="/" placeholder="Search, run a /command, or ask the Tutor" aria-label="Command"><kbd class="inline-flex h-5 items-center rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground">Esc</kbd></div><div class="max-h-[420px] overflow-y-auto"><div class="px-1 py-1"><p class="px-2 py-1.5 text-xs font-medium text-muted-foreground">Commands</p><ul role="listbox"><li role="option" aria-selected="true" class="flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm bg-accent text-accent-foreground"><svg class="size-4 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg><span class="min-w-0"><span class="block truncate">/explain</span></span><span class="ml-2 text-xs text-muted-foreground">re-explain the selected step from your TypeScript</span></li><li role="option" aria-selected="false" class="flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm "><svg class="size-4 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01"/></svg><span class="min-w-0"><span class="block truncate">/quiz</span></span><span class="ml-2 text-xs text-muted-foreground">one quick question on the selected step</span></li><li role="option" aria-selected="false" class="flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm "><svg class="size-4 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg><span class="min-w-0"><span class="block truncate">/skip</span></span><span class="ml-2 text-xs text-muted-foreground">quiz first, then propose skipping</span></li><li role="option" aria-selected="false" class="flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm "><svg class="size-4 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg><span class="min-w-0"><span class="block truncate">/goal</span></span><span class="ml-2 text-xs text-muted-foreground">change goal, shows the version diff first</span></li><li role="option" aria-selected="false" class="flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm "><svg class="size-4 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span class="min-w-0"><span class="block truncate">/add-gap  /remove-gap</span></span><span class="ml-2 text-xs text-muted-foreground">edit gaps, new path version</span></li><li role="option" aria-selected="false" class="flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm "><svg class="size-4 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg><span class="min-w-0"><span class="block truncate">/evidence</span></span><span class="ml-2 text-xs text-muted-foreground">paste code, package.json or a CV line</span></li><li role="option" aria-selected="false" class="flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm "><svg class="size-4 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg><span class="min-w-0"><span class="block truncate">/retry</span></span><span class="ml-2 text-xs text-muted-foreground">retry the last failed agent call</span></li></ul></div></div><div class="flex items-center gap-3 border-t px-3 py-2 text-[11px] text-muted-foreground"><kbd class="inline-flex h-5 items-center rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground">Tab</kbd> complete <span class="ml-auto">Slash commands are parsed on the server; they work in offline mode.</span></div></div></div><div class="space-y-2"><p class="mock-label">Agent off</p><div role="dialog" aria-label="Command menu" class="w-full max-w-xl overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-xl max-w-md"><div class="flex items-center gap-2 border-b px-3"><svg class="size-4 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="flex h-11 w-full bg-transparent text-sm outline-none" value="why is async lazy" placeholder="Search, run a /command, or ask the Tutor" aria-label="Command"><kbd class="inline-flex h-5 items-center rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground">Esc</kbd></div><div class="max-h-[420px] overflow-y-auto"><div class="px-1 py-1"><p class="px-2 py-1.5 text-xs font-medium text-muted-foreground">Ask the Tutor</p><ul role="listbox"><li role="option" aria-selected="false" class="flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm  opacity-50"><svg class="size-4 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2l20 20"/><path d="M8.5 16.5a5 5 0 0 1 7 0"/><path d="M5 12.86a10 10 0 0 1 5.17-2.69"/><path d="M19 12.86a10 10 0 0 0-2.29-1.5"/><path d="M12 20h.01"/></svg><span class="min-w-0"><span class="block truncate">Ask: why is async lazy</span><span class="block text-[11px] text-muted-foreground">Agent off. Graph answer below instead.</span></span></li></ul></div><div class="px-1 py-1"><p class="px-2 py-1.5 text-xs font-medium text-muted-foreground">From the graph</p><ul role="listbox"><li role="option" aria-selected="true" class="flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm bg-accent text-accent-foreground"><svg class="size-4 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg><span class="min-w-0"><span class="block truncate">Step 8: async/await becomes lazy Futures</span><span class="block text-[11px] text-muted-foreground">A Rust Future does nothing until it is awaited or spawned.</span></span><span class="ml-auto font-mono text-[11px] text-muted-foreground">Enter</span></li><li role="option" aria-selected="false" class="flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm "><svg class="size-4 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg><span class="min-w-0"><span class="block truncate">/explain async</span></span></li></ul></div></div><div class="flex items-center gap-3 border-t px-3 py-2 text-[11px] text-muted-foreground"><svg class="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2l20 20"/><path d="M8.5 16.5a5 5 0 0 1 7 0"/><path d="M5 12.86a10 10 0 0 1 5.17-2.69"/><path d="M19 12.86a10 10 0 0 0-2.29-1.5"/><path d="M12 20h.01"/></svg><span>Offline mode: graph answers and commands only.</span></div></div></div></div>
+</main>
+</div>
+
+</div>
+
+<script>/* optional: start threads scrolled to the latest message (htmx does this in the app) */
+document.querySelectorAll("#thread").forEach(function(t){t.scrollTop=t.scrollHeight});</script>
+</body>
+</html>

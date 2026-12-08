@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Profile - skillpath</title>
+<style>
+/* skillpath mockup styles. Tokens: see ../DESIGN.md. Behaviour: see ../EXPERIENCE.md (wins on conflict).
+   Theme: follows the OS. Mockup-only: #light / #dark URL fragment forces a theme (pure CSS, no JS). */
+:root { color-scheme: light dark; 
+  --bg: #FAF8F5; --surface: #FFFFFF; --surface-2: #F2EEE9; --border: #E4DED6;
+  --ink: #1C1917; --ink-2: #5C554D; --ink-3: #8A8279;
+  --accent: #B4441B; --accent-ink: #FFFFFF; --accent-soft: #FBE9E1;
+  --focus: #2457C5;
+  --transfers: #23704A; --transfers-soft: #E3F3EA;
+  --false: #8A5A00; --false-soft: #FCF1D6;
+  --new: #2457C5; --new-soft: #E4ECFB;
+  --ok: #23704A; --ok-soft: #E3F3EA;
+  --warn: #8A5A00; --warn-soft: #FCF1D6;
+  --bad: #B42318; --bad-soft: #FDE7E5;
+  --code-bg: #F2EEE9;
+ }
+@media (prefers-color-scheme: dark) { :root { 
+  --bg: #141210; --surface: #1E1B18; --surface-2: #28241F; --border: #3A342D;
+  --ink: #EDE7E1; --ink-2: #B5ADA4; --ink-3: #8A8279;
+  --accent: #F08A5D; --accent-ink: #1C1917; --accent-soft: #3A2419;
+  --focus: #8AB4FF;
+  --transfers: #6FCF97; --transfers-soft: #17301F;
+  --false: #E3B341; --false-soft: #33290F;
+  --new: #8AB4FF; --new-soft: #1A2740;
+  --ok: #6FCF97; --ok-soft: #17301F;
+  --warn: #E3B341; --warn-soft: #33290F;
+  --bad: #F97066; --bad-soft: #3D1A17;
+  --code-bg: #28241F;
+ } }
+:root:has(#dark:target) { color-scheme: dark; 
+  --bg: #141210; --surface: #1E1B18; --surface-2: #28241F; --border: #3A342D;
+  --ink: #EDE7E1; --ink-2: #B5ADA4; --ink-3: #8A8279;
+  --accent: #F08A5D; --accent-ink: #1C1917; --accent-soft: #3A2419;
+  --focus: #8AB4FF;
+  --transfers: #6FCF97; --transfers-soft: #17301F;
+  --false: #E3B341; --false-soft: #33290F;
+  --new: #8AB4FF; --new-soft: #1A2740;
+  --ok: #6FCF97; --ok-soft: #17301F;
+  --warn: #E3B341; --warn-soft: #33290F;
+  --bad: #F97066; --bad-soft: #3D1A17;
+  --code-bg: #28241F;
+ }
+:root:has(#light:target) { color-scheme: light; 
+  --bg: #FAF8F5; --surface: #FFFFFF; --surface-2: #F2EEE9; --border: #E4DED6;
+  --ink: #1C1917; --ink-2: #5C554D; --ink-3: #8A8279;
+  --accent: #B4441B; --accent-ink: #FFFFFF; --accent-soft: #FBE9E1;
+  --focus: #2457C5;
+  --transfers: #23704A; --transfers-soft: #E3F3EA;
+  --false: #8A5A00; --false-soft: #FCF1D6;
+  --new: #2457C5; --new-soft: #E4ECFB;
+  --ok: #23704A; --ok-soft: #E3F3EA;
+  --warn: #8A5A00; --warn-soft: #FCF1D6;
+  --bad: #B42318; --bad-soft: #FDE7E5;
+  --code-bg: #F2EEE9;
+ }
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+code, pre, .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; font-size: .875em; }
+code { background: var(--code-bg); padding: .1em .35em; border-radius: 4px; }
+pre { background: var(--code-bg); padding: 12px; border-radius: 8px; overflow-x: auto; margin: 8px 0; line-height: 1.45; }
+pre code { background: none; padding: 0; }
+a { color: var(--accent); text-underline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+h1 { font-size: 1.5rem; line-height: 1.25; margin: 0 0 4px; letter-spacing: -.01em; }
+h2 { font-size: 1.125rem; line-height: 1.3; margin: 0 0 8px; }
+h3 { font-size: 1rem; margin: 0 0 4px; }
+p { margin: 0 0 8px; }
+.muted { color: var(--ink-2); }
+.small { font-size: .875rem; }
+.tiny { font-size: .75rem; }
+.stack > * + * { margin-top: 16px; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.spread { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* mockup-only chrome: drop when porting */
+.theme-anchor { position: absolute; top: 0; }
+.mock-bar { font-size: .75rem; background: var(--surface-2); color: var(--ink-2); border-bottom: 1px dashed var(--border);
+  padding: 6px 16px; display: flex; gap: 12px; flex-wrap: wrap; }
+.mock-label { max-width: 34rem; margin: 32px auto 8px; padding: 0 16px; font-size: .75rem; text-transform: uppercase;
+  letter-spacing: .06em; color: var(--ink-3); border-top: 1px dashed var(--border); padding-top: 16px; }
+
+/* app shell (base.html) */
+.topbar { position: sticky; top: 0; z-index: 2; background: var(--bg); border-bottom: 1px solid var(--border); }
+.topbar-in { max-width: 34rem; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.brand { font-weight: 700; letter-spacing: -.02em; color: var(--ink); text-decoration: none; font-size: 1.0625rem; }
+.brand span { color: var(--accent); }
+.who { font-size: .8125rem; color: var(--ink-2); }
+main { max-width: 34rem; margin: 0 auto; padding: 16px 16px 96px; }
+.tabs { position: fixed; bottom: 0; left: 0; right: 0; background: var(--surface); border-top: 1px solid var(--border);
+  padding-bottom: env(safe-area-inset-bottom); z-index: 3; }
+.tabs ul { list-style: none; margin: 0 auto; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); max-width: 34rem; }
+.tabs a { display: flex; align-items: center; justify-content: center; min-height: 52px; font-size: .8125rem; font-weight: 600;
+  color: var(--ink-2); text-decoration: none; border-top: 3px solid transparent; }
+.tabs a[aria-current="page"] { color: var(--accent); border-top-color: var(--accent); }
+@media (min-width: 48rem) {
+  .tabs { position: static; border-top: 0; border-bottom: 1px solid var(--border); background: var(--bg); }
+  main { padding-bottom: 48px; }
+}
+
+/* agent status chip (header) */
+.agent-chip { display: inline-flex; align-items: center; gap: 6px; font-size: .75rem; font-weight: 600; padding: 3px 8px;
+  border-radius: 999px; border: 1px solid var(--border); color: var(--ink-2); white-space: nowrap; }
+.agent-chip .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-3); }
+.agent-chip.on .dot { background: var(--ok); }
+.agent-chip.down { border-color: var(--warn); color: var(--warn); }
+.agent-chip.down .dot { background: var(--warn); }
+
+/* banners */
+.banner { border: 1px solid; border-left-width: 4px; border-radius: 8px; padding: 10px 12px; font-size: .9375rem; }
+.banner strong { display: block; }
+.banner.warn { background: var(--warn-soft); border-color: var(--warn); }
+.banner.info { background: var(--surface-2); border-color: var(--border); border-left-color: var(--ink-3); }
+.banner.bad { background: var(--bad-soft); border-color: var(--bad); }
+.banner.ok { background: var(--ok-soft); border-color: var(--ok); }
+
+/* card */
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+.card.hero { border-color: var(--accent); box-shadow: 0 1px 0 var(--accent); }
+.eyebrow { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-3); margin-bottom: 4px; }
+
+/* gap kind tag: colour + text, never colour alone */
+.kind { display: inline-block; font-size: .75rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; border: 1px solid; white-space: nowrap; }
+.kind.transfers { color: var(--transfers); background: var(--transfers-soft); border-color: var(--transfers); }
+.kind.false { color: var(--false); background: var(--false-soft); border-color: var(--false); }
+.kind.new { color: var(--new); background: var(--new-soft); border-color: var(--new); }
+
+/* source badge: graph | agent | cache */
+.src { display: inline-flex; align-items: center; gap: 4px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .6875rem;
+  font-weight: 600; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--border); color: var(--ink-2); background: var(--surface); text-transform: lowercase; }
+.src::before { content: "source:"; color: var(--ink-3); font-weight: 400; }
+.src.agent { border-color: var(--accent); color: var(--accent); }
+.src.cache { border-style: dashed; }
+.stale { font-size: .6875rem; font-weight: 600; color: var(--warn); }
+
+/* note blocks inside a step */
+.note { border-left: 3px solid var(--border); padding: 4px 0 4px 12px; margin: 12px 0; }
+.note .label { font-size: .75rem; font-weight: 700; color: var(--ink-3); text-transform: uppercase; letter-spacing: .05em; }
+.note.diff { border-left-color: var(--accent); }
+.note.agent { border-left-color: var(--accent); background: var(--accent-soft); padding: 8px 12px; border-radius: 0 8px 8px 0; }
+.note.cached { border-left-style: dashed; background: var(--surface-2); padding: 8px 12px; border-radius: 0 8px 8px 0; }
+
+/* buttons */
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border-radius: 10px;
+  font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; border: 1px solid var(--border); background: var(--surface); color: var(--ink); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn.block { width: 100%; }
+.btn.small { min-height: 36px; padding: 0 12px; font-size: .875rem; }
+.btn.ghost { background: transparent; border-color: transparent; color: var(--accent); }
+.btn.danger { color: var(--bad); }
+form.inline { display: inline; }
+
+/* progress */
+.bar { height: 8px; background: var(--surface-2); border-radius: 999px; overflow: hidden; border: 1px solid var(--border); }
+.bar > span { display: block; height: 100%; background: var(--accent); }
+.headstart { display: flex; align-items: baseline; gap: 8px; }
+.headstart .big { font-size: 2rem; font-weight: 800; letter-spacing: -.03em; line-height: 1; }
+
+/* step list (path) */
+.steps { list-style: none; margin: 0; padding: 0; }
+.steps > li { display: grid; grid-template-columns: 32px 1fr; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.steps .n { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: .8125rem; font-weight: 700;
+  border: 2px solid var(--border); color: var(--ink-2); }
+.steps .done .n { background: var(--ok); border-color: var(--ok); color: var(--surface); }
+.steps .next .n { border-color: var(--accent); color: var(--accent); }
+.steps .skipped .n { border-style: dashed; }
+.steps .skipped h3 { color: var(--ink-2); }
+.steps .state { font-size: .75rem; font-weight: 700; color: var(--ink-3); }
+.steps .done .state { color: var(--ok); }
+.steps .next .state { color: var(--accent); }
+details.step summary { cursor: pointer; list-style: none; }
+details.step summary::-webkit-details-marker { display: none; }
+details.step summary .more { font-size: .8125rem; color: var(--accent); }
+details.step[open] summary .more { display: none; }
+
+/* version diff */
+.diff-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--surface); }
+.diff-list li { display: grid; grid-template-columns: 28px 1fr; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.diff-list li:last-child { border-bottom: 0; }
+.diff-list .sign { font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 700; text-align: center; }
+.diff-list .kept .sign { color: var(--ink-3); }
+.diff-list .ins { background: var(--ok-soft); }
+.diff-list .ins .sign { color: var(--ok); }
+.diff-list .drop { background: var(--bad-soft); }
+.diff-list .drop .sign { color: var(--bad); }
+.diff-list .drop .t { text-decoration: line-through; color: var(--ink-2); }
+.legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: .8125rem; color: var(--ink-2); }
+
+/* forms */
+label.f { display: block; font-weight: 600; font-size: .875rem; margin-bottom: 4px; }
+input[type=text], input[type=number], select, textarea { width: 100%; min-height: 44px; padding: 8px 12px; font: inherit;
+  color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+textarea { min-height: 96px; resize: vertical; }
+.err input, .err select { border-color: var(--bad); }
+.err-msg { color: var(--bad); font-size: .8125rem; font-weight: 600; margin-top: 4px; }
+fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+legend { font-weight: 600; font-size: .875rem; margin-bottom: 4px; padding: 0; }
+.seg { display: flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.seg label { flex: 1; position: relative; }
+.seg input { position: absolute; opacity: 0; }
+.seg span { display: flex; align-items: center; justify-content: center; min-height: 44px; font-weight: 600; font-size: .9375rem;
+  border-right: 1px solid var(--border); background: var(--surface); cursor: pointer; }
+.seg label:last-child span { border-right: 0; }
+.seg input:checked + span { background: var(--accent); color: var(--accent-ink); }
+.seg input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: -3px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+/* skill row (profile) */
+.skill { border: 1px solid var(--border); border-radius: 12px; padding: 12px; background: var(--surface); }
+.skill + .skill { margin-top: 12px; }
+
+/* gap list */
+.gaps { list-style: none; margin: 0; padding: 0; }
+.gaps li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.gaps .meta { font-size: .75rem; color: var(--ink-3); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font-size: .8125rem; padding: 3px 10px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); }
+
+/* multiple choice */
+.choices { display: grid; gap: 8px; }
+.choice { display: grid; grid-template-columns: 24px 1fr; gap: 10px; align-items: start; padding: 12px; min-height: 52px;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--surface); cursor: pointer; }
+.choice input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--accent); }
+.choice:has(input:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.choice.right { border-color: var(--ok); background: var(--ok-soft); }
+.choice.wrong { border-color: var(--bad); background: var(--bad-soft); }
+.verdict { font-weight: 800; font-size: 1.125rem; }
+.verdict.ok { color: var(--ok); }
+.verdict.bad { color: var(--bad); }
+.verdict.pending { color: var(--warn); }
+</style>
+</head>
+<body>
+<span id="light" class="theme-anchor"></span><span id="dark" class="theme-anchor"></span>
+<div class="mock-bar mock-only">Mockup: Profile - one row shows a validation error <a href="#light">light</a> <a href="#dark">dark</a> <a href="../index.html">all screens</a></div>
+<header class="topbar"><div class="topbar-in">
+  <a class="brand" href="01-home.html">skill<span>path</span></a>
+  <div class="row"><span class="who">Sam (demo)</span><span class="agent-chip on"><span class="dot"></span>Agent on</span></div>
+</div></header>
+<nav class="tabs" aria-label="Main"><ul><li><a href="01-home.html">Next</a></li><li><a href="04-path.html">Path</a></li><li><a href="03-gaps.html">Gaps</a></li><li><a href="02-profile.html" aria-current="page">Profile</a></li></ul></nav>
+<main class="stack">
+  <div class="spread"><h1>Profile</h1>
+    <form method="get" action="/profile"><label class="sr-only" for="pp">Profile</label>
+      <select id="pp" name="id" style="min-width:10rem"><option selected>Sam (demo)</option><option>Alex</option><option>New profile...</option></select></form>
+  </div>
+
+  <form class="stack" method="post" action="/profile">
+    <section class="card stack">
+      <h2>Goal</h2>
+      <fieldset><legend>I want to reach a</legend>
+        <div class="seg"><label><input type="radio" name="goal_kind" value="role"><span>Role</span></label><label><input type="radio" name="goal_kind" value="project"><span>Project</span></label><label><input type="radio" name="goal_kind" value="stack" checked><span>Stack</span></label></div>
+      </fieldset>
+      <div><label class="f" for="goal">Stack</label><select id="goal" name="goal_value"><option selected>Rust</option><option>Golang</option><option>C++</option><option>Kotlin</option></select>
+        <p class="tiny muted" style="margin-top:4px">Changing the goal creates a new path version. Completed steps carry over.</p></div>
+    </section>
+
+    <section>
+      <div class="spread"><h2>Skills</h2><span class="small muted">Level 3 or higher counts as known</span></div>
+      <div class="skill">
+  <div class="spread"><h3>TypeScript</h3><button class="btn small ghost danger" type="submit" formmethod="post" formaction="/profile/skills/0/delete">Remove</button></div>
+  <fieldset style="margin-top:8px"><legend>Level (1 = heard of it, 5 = could teach it)</legend><div class="seg"><label><input type="radio" name="skills[0].level" value="1"><span>1</span></label><label><input type="radio" name="skills[0].level" value="2"><span>2</span></label><label><input type="radio" name="skills[0].level" value="3"><span>3</span></label><label><input type="radio" name="skills[0].level" value="4"><span>4</span></label><label><input type="radio" name="skills[0].level" value="5" checked><span>5</span></label></div></fieldset>
+  <div class="grid2" style="margin-top:12px"><div class=""><label class="f" for="y0">Years</label><input id="y0" type="number" name="skills[0].years" value="6" min="0" max="50" inputmode="numeric"></div><div><label class="f" for="h0">How I know it <span class="muted">(optional)</span></label><input id="h0" type="text" name="skills[0].note" value="Daily at work since 2019"></div></div>
+</div>
+      <div class="skill">
+  <div class="spread"><h3>JavaScript</h3><button class="btn small ghost danger" type="submit" formmethod="post" formaction="/profile/skills/1/delete">Remove</button></div>
+  <fieldset style="margin-top:8px"><legend>Level (1 = heard of it, 5 = could teach it)</legend><div class="seg"><label><input type="radio" name="skills[1].level" value="1"><span>1</span></label><label><input type="radio" name="skills[1].level" value="2"><span>2</span></label><label><input type="radio" name="skills[1].level" value="3"><span>3</span></label><label><input type="radio" name="skills[1].level" value="4"><span>4</span></label><label><input type="radio" name="skills[1].level" value="5" checked><span>5</span></label></div></fieldset>
+  <div class="grid2" style="margin-top:12px"><div class=""><label class="f" for="y1">Years</label><input id="y1" type="number" name="skills[1].years" value="8" min="0" max="50" inputmode="numeric"></div><div><label class="f" for="h1">How I know it <span class="muted">(optional)</span></label><input id="h1" type="text" name="skills[1].note" value=""></div></div>
+</div>
+      <div class="skill">
+  <div class="spread"><h3>React</h3><button class="btn small ghost danger" type="submit" formmethod="post" formaction="/profile/skills/2/delete">Remove</button></div>
+  <fieldset style="margin-top:8px"><legend>Level (1 = heard of it, 5 = could teach it)</legend><div class="seg"><label><input type="radio" name="skills[2].level" value="1"><span>1</span></label><label><input type="radio" name="skills[2].level" value="2"><span>2</span></label><label><input type="radio" name="skills[2].level" value="3"><span>3</span></label><label><input type="radio" name="skills[2].level" value="4" checked><span>4</span></label><label><input type="radio" name="skills[2].level" value="5"><span>5</span></label></div></fieldset>
+  <div class="grid2" style="margin-top:12px"><div class=""><label class="f" for="y2">Years</label><input id="y2" type="number" name="skills[2].years" value="5" min="0" max="50" inputmode="numeric"></div><div><label class="f" for="h2">How I know it <span class="muted">(optional)</span></label><input id="h2" type="text" name="skills[2].note" value="Two production apps"></div></div>
+</div>
+      <div class="skill">
+  <div class="spread"><h3>Node.js</h3><button class="btn small ghost danger" type="submit" formmethod="post" formaction="/profile/skills/3/delete">Remove</button></div>
+  <fieldset style="margin-top:8px"><legend>Level (1 = heard of it, 5 = could teach it)</legend><div class="seg"><label><input type="radio" name="skills[3].level" value="1"><span>1</span></label><label><input type="radio" name="skills[3].level" value="2"><span>2</span></label><label><input type="radio" name="skills[3].level" value="3"><span>3</span></label><label><input type="radio" name="skills[3].level" value="4" checked><span>4</span></label><label><input type="radio" name="skills[3].level" value="5"><span>5</span></label></div></fieldset>
+  <div class="grid2" style="margin-top:12px"><div class="err"><label class="f" for="y3">Years</label><input id="y3" type="number" name="skills[3].years" value="5" min="0" max="50" inputmode="numeric"><div class="err-msg">Years must be 0 to 50.</div></div><div><label class="f" for="h3">How I know it <span class="muted">(optional)</span></label><input id="h3" type="text" name="skills[3].note" value="Express and Fastify APIs"></div></div>
+</div>
+      <div class="skill">
+  <div class="spread"><h3>SQL</h3><button class="btn small ghost danger" type="submit" formmethod="post" formaction="/profile/skills/4/delete">Remove</button></div>
+  <fieldset style="margin-top:8px"><legend>Level (1 = heard of it, 5 = could teach it)</legend><div class="seg"><label><input type="radio" name="skills[4].level" value="1"><span>1</span></label><label><input type="radio" name="skills[4].level" value="2"><span>2</span></label><label><input type="radio" name="skills[4].level" value="3" checked><span>3</span></label><label><input type="radio" name="skills[4].level" value="4"><span>4</span></label><label><input type="radio" name="skills[4].level" value="5"><span>5</span></label></div></fieldset>
+  <div class="grid2" style="margin-top:12px"><div class=""><label class="f" for="y4">Years</label><input id="y4" type="number" name="skills[4].years" value="4" min="0" max="50" inputmode="numeric"></div><div><label class="f" for="h4">How I know it <span class="muted">(optional)</span></label><input id="h4" type="text" name="skills[4].note" value="Postgres"></div></div>
+</div>
+    </section>
+
+    <section class="card">
+      <h2>Add a skill</h2>
+      <div><label class="f" for="ns">Skill from the graph</label><select id="ns" name="new_skill"><option>Docker</option><option>GraphQL</option><option>Golang</option><option>C++</option></select></div>
+      <button class="btn block" style="margin-top:12px" type="submit" formaction="/profile/skills">Add skill</button>
+    </section>
+
+    <button class="btn primary block" type="submit">Save profile</button>
+  </form>
+</main><div class="mock-label mock-only">State: after save with a goal change (flash message at top of the next page)</div><main class="stack"><div class="banner ok" role="status"><strong>Profile saved.</strong>Your goal changed, so path v3 was created. <a href="05-path-versions.html">See what changed</a></div></main>
+</body>
+</html>

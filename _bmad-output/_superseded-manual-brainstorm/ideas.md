@@ -1,0 +1,125 @@
+---
+topic: Agent-first learning-path product for the Go beyond your stack hackathon (Rust)
+goal: Find a new, agent-native way to deliver skill profile, gap analysis, learning path, progress check and an agent feature that degrades gracefully; buildable tonight
+mode: autonomous
+created: 2026-12-08T21:49
+status: complete
+---
+
+- (direction) User wants a new, agentic way of thinking about the product, not a form-plus-list tool
+- (direction) Stack: Rust; deadline Wed 9 Dec 09:00 CET; LLM failure handling is scored
+- (technique) Batch: Alien Anthropologist, Cross-Pollination, Dream Fusion Laboratory, Ship in 60 Minutes
+- (technique) started Alien Anthropologist
+- (idea by coach) Profile is evidence inferred by the agent (conversation, repo, micro-challenge), not self-rated 1-5 numbers
+- (insight by user) Tutorials ignore what the learner already knows from their home stack (TypeScript)
+- (idea by coach) Path = diff between home stack and goal: carries over (skip), false friends (traps, e.g. lazy futures vs eager promises), new ground (ownership)
+- (insight) Product is generic (any user, any goal from skills.json, which has no Rust); TS->Rust is only an example journey
+- (direction) User wants to stay anchored to the five core capabilities
+- (technique) started Cross-Pollination
+- (direction) User switched to Ideate for me: run BMAD brainstorming autonomously, then produce mockups; stop asking per step
+- (idea by coach) Sat-nav: progress check shows only 'you are here, next turn', not the full list
+- (idea by coach) Sat-nav: changing goal or skills = reroute; completed steps are kept, only remaining route recomputed
+- (idea by coach) Sat-nav: ETA to goal at the learner's measured pace
+- (idea by coach) RPG skill tree: skills.json parent_id becomes prerequisite edges; locked nodes unlock when parent is done
+- (idea by coach) RPG quest log: each step is a quest with an objective, a reward (skill level up) and a turn-in check
+- (idea by coach) Personal trainer: assessment session before any plan (agent interview = fitness test)
+- (idea by coach) Personal trainer: progressive overload, next step slightly harder than last proven level
+- (idea by coach) Language app: spaced repetition of false-friend traps (resurface 'futures are lazy' days later)
+- (idea by coach) Chess coach: review your actual moves; agent reviews the learner's real code commit for the step
+- (idea by coach) Driving instructor: dual controls; agent intervenes only when about to crash (stuck detection)
+- (idea by coach) Medical triage: gap analysis sorted by severity (blocking vs nice-to-have for the goal)
+- (idea by coach) Doctor prescription: path as a prescription with dosage (hours/week) and a follow-up date
+- (idea by coach) Recipe app: path step = ingredients you have (known skills) + ones to buy (gaps)
+- (idea by coach) Git: progress is a commit log; path changes are branches; rebase the plan when goal changes
+- (idea by coach) Package manager: goal is a manifest, gap analysis is dependency resolution, path is the install order (topological sort)
+- (idea by coach) Compiler errors: Rust-style diagnostics for the learner's plan (error: missing prerequisite PostgreSQL for goal)
+- (idea by coach) Flight checklist: each step has a 'done when' checklist the agent verifies
+- (idea by coach) Credit score: a single readiness % per goal that moves as evidence arrives
+- (idea by coach) Duolingo streaks rejected: streaks reward showing up, not proving skill
+- (idea by coach) Travel visa: some skills need 'proof' artifacts (a repo link) to count as done
+- (idea by coach) Mentor 1:1: weekly agent check-in summarizing progress and renegotiating the path
+- (idea by coach) Sports scouting: compare learner profile to a role archetype (backend engineer) like a player to a position
+- (idea by coach) Bank statement: an evidence ledger, every skill level change has a source line
+- (idea by coach) Weather forecast: confidence bands on the ETA, not a single date
+- (technique) started Dream Fusion Laboratory
+- (idea by coach) Fantasy: agent reads all your GitHub and knows your skills before you say anything
+- (idea by coach) Bridge: point the CLI at a local repo; it scans manifests (package.json, Cargo.toml, go.mod) to seed the profile
+- (idea by coach) Fantasy: path writes itself into your calendar and IDE
+- (idea by coach) Bridge: export path as markdown checklist or GitHub issues
+- (idea by coach) Fantasy: the agent knows the moment you learned something
+- (idea by coach) Bridge: step completion via a learner-written proof (snippet or link) that the agent grades against the step's 'done when'
+- (idea by coach) Fantasy: zero typing onboarding, one sentence goal
+- (idea by coach) Bridge: free-text goal 'backend dev with Go' mapped by LLM to skill IDs from skills.json, shown for confirmation
+- (idea by coach) Fantasy: path adapts every day to your mood and time
+- (idea by coach) Bridge: 'I have 30 min' flag picks the smallest next step
+- (idea by coach) Fantasy: a personal translator between your home stack and the new one
+- (idea by coach) Bridge: 'explain X in terms of TypeScript' agent command per step (bridge explanations)
+- (idea by coach) Fantasy: the agent argues with you when your goal is unrealistic
+- (idea by coach) Bridge: agent flags overloaded paths and proposes a smaller milestone goal
+- (idea by coach) Fantasy: the path is different for two people with the same goal
+- (idea by coach) Bridge: ordering weighted by profile (known parents, years of experience) so two users get different paths
+- (idea by coach) Fantasy: never lose progress when you change your mind
+- (idea by coach) Bridge: path versioning; diff old vs new path shown on reroute (kept, dropped, added)
+- (idea by coach) Fantasy: AI that is honest when it does not know
+- (idea by coach) Bridge: every agent output labeled source: llm or source: graph-fallback
+- (idea by coach) Fantasy: the agent works even with no internet
+- (idea by coach) Bridge: deterministic planner from skills.json is the floor; LLM only enriches (explanations, ordering hints, goal parsing)
+- (idea by coach) Fantasy: a coach that remembers everything
+- (idea by coach) Bridge: append-only event log (JSON lines) of profile changes, steps, check-ins; state is a fold over events
+- (technique) started Reverse Brainstorming (how to make the agent feature fail)
+- (idea by coach) Fail: LLM returns skill names not in skills.json -> validate every ID, drop or fuzzy-match unknowns
+- (idea by coach) Fail: LLM returns invalid JSON -> typed serde parse, one repair retry, then fallback
+- (idea by coach) Fail: API key missing -> app starts in offline mode with a clear banner, all five capabilities still work
+- (idea by coach) Fail: timeout or 429 -> bounded retry with backoff, then fallback; never hang the CLI
+- (idea by coach) Fail: LLM proposes a cycle in prerequisites -> planner rejects and uses graph order
+- (idea by coach) Fail: hallucinated resources (fake URLs) -> do not ask LLM for links; ask for practice tasks instead
+- (idea by coach) Fail: LLM marks a step done too easily -> require 'done when' criteria and show the verdict reason
+- (idea by coach) Fail: prompt injection via goal text -> goal is data in a structured prompt, outputs validated against schema
+- (idea by coach) Fail: secret leaks into store -> key only from env var, never persisted, redacted in logs
+- (idea by coach) Fail: demo depends on live LLM -> recorded fixture mode (--llm=fixture) for deterministic demo and tests
+- (idea by coach) Fail: silent fallback confuses user -> visible 'degraded' label and reason per output
+- (idea by coach) Fail: cost runaway -> cache LLM responses by input hash
+- (idea by coach) Chaos flag --llm=broken to demo failure handling live in the video
+- (idea by coach) Fail: user removes a skill that is a prerequisite -> warn and show which steps lose their foundation
+- (technique) started Ship in 60 Minutes
+- (idea by coach) Cut: no web UI; CLI with clap subcommands, maybe ratatui later as extension
+- (idea by coach) Cut: no database; one JSON file store via serde (or event log JSONL)
+- (idea by coach) Borrow: skills.json as the only graph; parent_id = prerequisite
+- (idea by coach) Fake: role archetypes as a small hand-written goals.toml (backend, frontend, devops, data) mapping to skill IDs
+- (idea by coach) Borrow: reqwest + serde for one LLM provider behind a trait LlmClient with Real, Fixture, Broken impls
+- (idea by coach) Cut: no auth, multi-user via --user flag or profile name
+- (idea by coach) Keep: topological sort of missing skills + their missing ancestors = learning path
+- (idea by coach) Keep: path step = skill, why (which goal needs it), done-when, optional agent bridge note
+- (idea by coach) Keep: commands profile, goal, gaps, path, done, next, reroute, ask
+- (idea by coach) Keep: thiserror/anyhow, Result everywhere, no unwrap in non-test code (idiomatic Rust scoring)
+- (idea by coach) Keep: unit tests for planner, gap analysis, fallback; insta-style snapshot optional
+- (idea by coach) Demo script: same scenario with --llm=real then --llm=broken side by side
+- (idea by coach) Worklog decisions: D1 Rust CLI, D2 event store, D3 graph planner floor, D4 LLM trait with fallback, D5 fixture mode
+- (technique) started Concept Blending (extra round)
+- (idea by coach) Blend: learning path + git = 'skillgit': commit progress, branch goals, diff paths
+- (idea by coach) Blend: compiler + coach = 'rustc for your career': diagnostics with error codes and help notes on your plan
+- (idea by coach) Blend: GPS + quest log = 'next turn' card with quest objective and ETA
+- (idea by coach) Blend: bank ledger + profile = evidence-backed skills with sources
+- (idea by coach) Blend: translator + tutor = 'bridge notes' explaining each new concept through the home stack
+- (idea by coach) Blend: triage + gap analysis = gaps tagged blocker, core, nice-to-have
+- (idea by coach) Name ideas: skillpath, pathc, reroute, stackbridge, bridgec, wayfinder
+- (idea by coach) Extension: ratatui TUI dashboard showing the path as a tree with a 'you are here' marker
+- (idea by coach) Extension: export path to Markdown / Mermaid graph
+- (idea by coach) Extension: 'skillpath scan ./repo' seeds profile from manifests
+- (idea by coach) Extension: readiness % and ETA per goal
+- (idea by coach) Extension: compare two goals (which is closer?)
+- (technique) converge: Affinity Clustering then MoSCoW for build scope
+- (decision) Concept: skillpath, a sat-nav for skills. Rust CLI agent; deterministic graph planner is the floor, LLM enriches
+- (decision) MUST profile: skills with level 1-5, years, evidence note; goal as role, project or stack
+- (decision) MUST goal intake: free-text goal -> skill IDs via LLM, validated against skills.json; fallback keyword match + role archetypes
+- (decision) MUST gaps: missing skills plus missing ancestors (parent_id), tagged blocker/core/nice; user can add or remove
+- (decision) MUST path: topological order, each step has why, done-when, bridge note from home stack (LLM) or generic note (fallback)
+- (decision) MUST progress: done/next/status; reroute on goal or gap change shows kept/dropped/added diff and keeps completed steps
+- (decision) MUST agent: LlmClient trait with Real, Fixture, Broken; every output labeled llm or fallback; --llm=broken demo flag
+- (decision) MUST agent: done-check grades the learner's proof against done-when; fallback is self-attest with warning
+- (decision) SHOULD: append-only JSONL event log as store; scan ./repo to seed profile; readiness % and ETA
+- (decision) COULD: ratatui dashboard, Mermaid export, compare two goals
+- (decision) WON'T: web UI, auth, LLM-generated resource URLs, streaks
+- (insight) Through-line: home-stack diff (user insight) + sat-nav reroute + compiler-style diagnostics are one idea: the agent knows where you are, what you already know, and talks like your tools
+- (insight) Failure handling is a feature, not a fallback: the graph planner makes every capability work offline, which is exactly what judges test
+- (insight) Rust-idiomatic angle: traits for LLM backends, enums for step state and goal kind, Result-based validation of LLM output

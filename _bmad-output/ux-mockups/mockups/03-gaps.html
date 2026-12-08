@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gaps - skillpath</title>
+<style>
+/* skillpath mockup styles. Tokens: see ../DESIGN.md. Behaviour: see ../EXPERIENCE.md (wins on conflict).
+   Theme: follows the OS. Mockup-only: #light / #dark URL fragment forces a theme (pure CSS, no JS). */
+:root { color-scheme: light dark; 
+  --bg: #FAF8F5; --surface: #FFFFFF; --surface-2: #F2EEE9; --border: #E4DED6;
+  --ink: #1C1917; --ink-2: #5C554D; --ink-3: #8A8279;
+  --accent: #B4441B; --accent-ink: #FFFFFF; --accent-soft: #FBE9E1;
+  --focus: #2457C5;
+  --transfers: #23704A; --transfers-soft: #E3F3EA;
+  --false: #8A5A00; --false-soft: #FCF1D6;
+  --new: #2457C5; --new-soft: #E4ECFB;
+  --ok: #23704A; --ok-soft: #E3F3EA;
+  --warn: #8A5A00; --warn-soft: #FCF1D6;
+  --bad: #B42318; --bad-soft: #FDE7E5;
+  --code-bg: #F2EEE9;
+ }
+@media (prefers-color-scheme: dark) { :root { 
+  --bg: #141210; --surface: #1E1B18; --surface-2: #28241F; --border: #3A342D;
+  --ink: #EDE7E1; --ink-2: #B5ADA4; --ink-3: #8A8279;
+  --accent: #F08A5D; --accent-ink: #1C1917; --accent-soft: #3A2419;
+  --focus: #8AB4FF;
+  --transfers: #6FCF97; --transfers-soft: #17301F;
+  --false: #E3B341; --false-soft: #33290F;
+  --new: #8AB4FF; --new-soft: #1A2740;
+  --ok: #6FCF97; --ok-soft: #17301F;
+  --warn: #E3B341; --warn-soft: #33290F;
+  --bad: #F97066; --bad-soft: #3D1A17;
+  --code-bg: #28241F;
+ } }
+:root:has(#dark:target) { color-scheme: dark; 
+  --bg: #141210; --surface: #1E1B18; --surface-2: #28241F; --border: #3A342D;
+  --ink: #EDE7E1; --ink-2: #B5ADA4; --ink-3: #8A8279;
+  --accent: #F08A5D; --accent-ink: #1C1917; --accent-soft: #3A2419;
+  --focus: #8AB4FF;
+  --transfers: #6FCF97; --transfers-soft: #17301F;
+  --false: #E3B341; --false-soft: #33290F;
+  --new: #8AB4FF; --new-soft: #1A2740;
+  --ok: #6FCF97; --ok-soft: #17301F;
+  --warn: #E3B341; --warn-soft: #33290F;
+  --bad: #F97066; --bad-soft: #3D1A17;
+  --code-bg: #28241F;
+ }
+:root:has(#light:target) { color-scheme: light; 
+  --bg: #FAF8F5; --surface: #FFFFFF; --surface-2: #F2EEE9; --border: #E4DED6;
+  --ink: #1C1917; --ink-2: #5C554D; --ink-3: #8A8279;
+  --accent: #B4441B; --accent-ink: #FFFFFF; --accent-soft: #FBE9E1;
+  --focus: #2457C5;
+  --transfers: #23704A; --transfers-soft: #E3F3EA;
+  --false: #8A5A00; --false-soft: #FCF1D6;
+  --new: #2457C5; --new-soft: #E4ECFB;
+  --ok: #23704A; --ok-soft: #E3F3EA;
+  --warn: #8A5A00; --warn-soft: #FCF1D6;
+  --bad: #B42318; --bad-soft: #FDE7E5;
+  --code-bg: #F2EEE9;
+ }
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+code, pre, .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; font-size: .875em; }
+code { background: var(--code-bg); padding: .1em .35em; border-radius: 4px; }
+pre { background: var(--code-bg); padding: 12px; border-radius: 8px; overflow-x: auto; margin: 8px 0; line-height: 1.45; }
+pre code { background: none; padding: 0; }
+a { color: var(--accent); text-underline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+h1 { font-size: 1.5rem; line-height: 1.25; margin: 0 0 4px; letter-spacing: -.01em; }
+h2 { font-size: 1.125rem; line-height: 1.3; margin: 0 0 8px; }
+h3 { font-size: 1rem; margin: 0 0 4px; }
+p { margin: 0 0 8px; }
+.muted { color: var(--ink-2); }
+.small { font-size: .875rem; }
+.tiny { font-size: .75rem; }
+.stack > * + * { margin-top: 16px; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.spread { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* mockup-only chrome: drop when porting */
+.theme-anchor { position: absolute; top: 0; }
+.mock-bar { font-size: .75rem; background: var(--surface-2); color: var(--ink-2); border-bottom: 1px dashed var(--border);
+  padding: 6px 16px; display: flex; gap: 12px; flex-wrap: wrap; }
+.mock-label { max-width: 34rem; margin: 32px auto 8px; padding: 0 16px; font-size: .75rem; text-transform: uppercase;
+  letter-spacing: .06em; color: var(--ink-3); border-top: 1px dashed var(--border); padding-top: 16px; }
+
+/* app shell (base.html) */
+.topbar { position: sticky; top: 0; z-index: 2; background: var(--bg); border-bottom: 1px solid var(--border); }
+.topbar-in { max-width: 34rem; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.brand { font-weight: 700; letter-spacing: -.02em; color: var(--ink); text-decoration: none; font-size: 1.0625rem; }
+.brand span { color: var(--accent); }
+.who { font-size: .8125rem; color: var(--ink-2); }
+main { max-width: 34rem; margin: 0 auto; padding: 16px 16px 96px; }
+.tabs { position: fixed; bottom: 0; left: 0; right: 0; background: var(--surface); border-top: 1px solid var(--border);
+  padding-bottom: env(safe-area-inset-bottom); z-index: 3; }
+.tabs ul { list-style: none; margin: 0 auto; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); max-width: 34rem; }
+.tabs a { display: flex; align-items: center; justify-content: center; min-height: 52px; font-size: .8125rem; font-weight: 600;
+  color: var(--ink-2); text-decoration: none; border-top: 3px solid transparent; }
+.tabs a[aria-current="page"] { color: var(--accent); border-top-color: var(--accent); }
+@media (min-width: 48rem) {
+  .tabs { position: static; border-top: 0; border-bottom: 1px solid var(--border); background: var(--bg); }
+  main { padding-bottom: 48px; }
+}
+
+/* agent status chip (header) */
+.agent-chip { display: inline-flex; align-items: center; gap: 6px; font-size: .75rem; font-weight: 600; padding: 3px 8px;
+  border-radius: 999px; border: 1px solid var(--border); color: var(--ink-2); white-space: nowrap; }
+.agent-chip .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-3); }
+.agent-chip.on .dot { background: var(--ok); }
+.agent-chip.down { border-color: var(--warn); color: var(--warn); }
+.agent-chip.down .dot { background: var(--warn); }
+
+/* banners */
+.banner { border: 1px solid; border-left-width: 4px; border-radius: 8px; padding: 10px 12px; font-size: .9375rem; }
+.banner strong { display: block; }
+.banner.warn { background: var(--warn-soft); border-color: var(--warn); }
+.banner.info { background: var(--surface-2); border-color: var(--border); border-left-color: var(--ink-3); }
+.banner.bad { background: var(--bad-soft); border-color: var(--bad); }
+.banner.ok { background: var(--ok-soft); border-color: var(--ok); }
+
+/* card */
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+.card.hero { border-color: var(--accent); box-shadow: 0 1px 0 var(--accent); }
+.eyebrow { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-3); margin-bottom: 4px; }
+
+/* gap kind tag: colour + text, never colour alone */
+.kind { display: inline-block; font-size: .75rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; border: 1px solid; white-space: nowrap; }
+.kind.transfers { color: var(--transfers); background: var(--transfers-soft); border-color: var(--transfers); }
+.kind.false { color: var(--false); background: var(--false-soft); border-color: var(--false); }
+.kind.new { color: var(--new); background: var(--new-soft); border-color: var(--new); }
+
+/* source badge: graph | agent | cache */
+.src { display: inline-flex; align-items: center; gap: 4px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .6875rem;
+  font-weight: 600; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--border); color: var(--ink-2); background: var(--surface); text-transform: lowercase; }
+.src::before { content: "source:"; color: var(--ink-3); font-weight: 400; }
+.src.agent { border-color: var(--accent); color: var(--accent); }
+.src.cache { border-style: dashed; }
+.stale { font-size: .6875rem; font-weight: 600; color: var(--warn); }
+
+/* note blocks inside a step */
+.note { border-left: 3px solid var(--border); padding: 4px 0 4px 12px; margin: 12px 0; }
+.note .label { font-size: .75rem; font-weight: 700; color: var(--ink-3); text-transform: uppercase; letter-spacing: .05em; }
+.note.diff { border-left-color: var(--accent); }
+.note.agent { border-left-color: var(--accent); background: var(--accent-soft); padding: 8px 12px; border-radius: 0 8px 8px 0; }
+.note.cached { border-left-style: dashed; background: var(--surface-2); padding: 8px 12px; border-radius: 0 8px 8px 0; }
+
+/* buttons */
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border-radius: 10px;
+  font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; border: 1px solid var(--border); background: var(--surface); color: var(--ink); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn.block { width: 100%; }
+.btn.small { min-height: 36px; padding: 0 12px; font-size: .875rem; }
+.btn.ghost { background: transparent; border-color: transparent; color: var(--accent); }
+.btn.danger { color: var(--bad); }
+form.inline { display: inline; }
+
+/* progress */
+.bar { height: 8px; background: var(--surface-2); border-radius: 999px; overflow: hidden; border: 1px solid var(--border); }
+.bar > span { display: block; height: 100%; background: var(--accent); }
+.headstart { display: flex; align-items: baseline; gap: 8px; }
+.headstart .big { font-size: 2rem; font-weight: 800; letter-spacing: -.03em; line-height: 1; }
+
+/* step list (path) */
+.steps { list-style: none; margin: 0; padding: 0; }
+.steps > li { display: grid; grid-template-columns: 32px 1fr; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.steps .n { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: .8125rem; font-weight: 700;
+  border: 2px solid var(--border); color: var(--ink-2); }
+.steps .done .n { background: var(--ok); border-color: var(--ok); color: var(--surface); }
+.steps .next .n { border-color: var(--accent); color: var(--accent); }
+.steps .skipped .n { border-style: dashed; }
+.steps .skipped h3 { color: var(--ink-2); }
+.steps .state { font-size: .75rem; font-weight: 700; color: var(--ink-3); }
+.steps .done .state { color: var(--ok); }
+.steps .next .state { color: var(--accent); }
+details.step summary { cursor: pointer; list-style: none; }
+details.step summary::-webkit-details-marker { display: none; }
+details.step summary .more { font-size: .8125rem; color: var(--accent); }
+details.step[open] summary .more { display: none; }
+
+/* version diff */
+.diff-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--surface); }
+.diff-list li { display: grid; grid-template-columns: 28px 1fr; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.diff-list li:last-child { border-bottom: 0; }
+.diff-list .sign { font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 700; text-align: center; }
+.diff-list .kept .sign { color: var(--ink-3); }
+.diff-list .ins { background: var(--ok-soft); }
+.diff-list .ins .sign { color: var(--ok); }
+.diff-list .drop { background: var(--bad-soft); }
+.diff-list .drop .sign { color: var(--bad); }
+.diff-list .drop .t { text-decoration: line-through; color: var(--ink-2); }
+.legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: .8125rem; color: var(--ink-2); }
+
+/* forms */
+label.f { display: block; font-weight: 600; font-size: .875rem; margin-bottom: 4px; }
+input[type=text], input[type=number], select, textarea { width: 100%; min-height: 44px; padding: 8px 12px; font: inherit;
+  color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+textarea { min-height: 96px; resize: vertical; }
+.err input, .err select { border-color: var(--bad); }
+.err-msg { color: var(--bad); font-size: .8125rem; font-weight: 600; margin-top: 4px; }
+fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+legend { font-weight: 600; font-size: .875rem; margin-bottom: 4px; padding: 0; }
+.seg { display: flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.seg label { flex: 1; position: relative; }
+.seg input { position: absolute; opacity: 0; }
+.seg span { display: flex; align-items: center; justify-content: center; min-height: 44px; font-weight: 600; font-size: .9375rem;
+  border-right: 1px solid var(--border); background: var(--surface); cursor: pointer; }
+.seg label:last-child span { border-right: 0; }
+.seg input:checked + span { background: var(--accent); color: var(--accent-ink); }
+.seg input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: -3px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+/* skill row (profile) */
+.skill { border: 1px solid var(--border); border-radius: 12px; padding: 12px; background: var(--surface); }
+.skill + .skill { margin-top: 12px; }
+
+/* gap list */
+.gaps { list-style: none; margin: 0; padding: 0; }
+.gaps li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.gaps .meta { font-size: .75rem; color: var(--ink-3); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font-size: .8125rem; padding: 3px 10px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); }
+
+/* multiple choice */
+.choices { display: grid; gap: 8px; }
+.choice { display: grid; grid-template-columns: 24px 1fr; gap: 10px; align-items: start; padding: 12px; min-height: 52px;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--surface); cursor: pointer; }
+.choice input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--accent); }
+.choice:has(input:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.choice.right { border-color: var(--ok); background: var(--ok-soft); }
+.choice.wrong { border-color: var(--bad); background: var(--bad-soft); }
+.verdict { font-weight: 800; font-size: 1.125rem; }
+.verdict.ok { color: var(--ok); }
+.verdict.bad { color: var(--bad); }
+.verdict.pending { color: var(--warn); }
+</style>
+</head>
+<body>
+<span id="light" class="theme-anchor"></span><span id="dark" class="theme-anchor"></span>
+<div class="mock-bar mock-only">Mockup: Gaps <a href="#light">light</a> <a href="#dark">dark</a> <a href="../index.html">all screens</a></div>
+<header class="topbar"><div class="topbar-in">
+  <a class="brand" href="01-home.html">skill<span>path</span></a>
+  <div class="row"><span class="who">Sam (demo)</span><span class="agent-chip on"><span class="dot"></span>Agent on</span></div>
+</div></header>
+<nav class="tabs" aria-label="Main"><ul><li><a href="01-home.html">Next</a></li><li><a href="04-path.html">Path</a></li><li><a href="03-gaps.html" aria-current="page">Gaps</a></li><li><a href="02-profile.html">Profile</a></li></ul></nav>
+<main class="stack">
+  <h1>Gaps for Stack: Rust</h1>
+
+  <section class="card">
+    <div class="eyebrow">Head start</div>
+    <div class="headstart"><span class="big">6 of 17</span><span class="muted">concepts already covered</span></div>
+    <div class="chips" style="margin-top:12px"><span class="chip">Functions and closures</span><span class="chip">Generics basics</span><span class="chip">Iterators: map, filter</span><span class="chip">String formatting</span><span class="chip">Package manager</span><span class="chip">Unit testing</span></div>
+    <p class="tiny muted" style="margin-top:8px">From TypeScript (level 5) and Node.js (level 4).</p>
+  </section>
+
+  <section>
+    <div class="spread"><h2>11 gaps</h2><div class="legend"><span class="kind transfers">Transfers</span><span class="kind false">False friend</span><span class="kind new">New</span></div></div>
+    <ul class="gaps">
+      <li><div><div class="row"><strong>Option instead of null</strong><span class="kind false">False friend</span></div>
+  <div class="meta">rust.option <span class="src graph">graph</span></div></div>
+  <form method="post" action="/gaps/1/remove"><button class="btn small" type="submit" aria-label="Remove Option instead of null">Remove</button></form></li>
+      <li><div><div class="row"><strong>Result and the ? operator</strong><span class="kind false">False friend</span></div>
+  <div class="meta">rust.error-handling <span class="src graph">graph</span></div></div>
+  <form method="post" action="/gaps/2/remove"><button class="btn small" type="submit" aria-label="Remove Result and the ? operator">Remove</button></form></li>
+      <li><div><div class="row"><strong>Enums and match</strong><span class="kind false">False friend</span></div>
+  <div class="meta">rust.enums <span class="src graph">graph</span></div></div>
+  <form method="post" action="/gaps/3/remove"><button class="btn small" type="submit" aria-label="Remove Enums and match">Remove</button></form></li>
+      <li><div><div class="row"><strong>Ownership and moves</strong><span class="kind new">New</span></div>
+  <div class="meta">rust.ownership <span class="src graph">graph</span></div></div>
+  <form method="post" action="/gaps/4/remove"><button class="btn small" type="submit" aria-label="Remove Ownership and moves">Remove</button></form></li>
+      <li><div><div class="row"><strong>Borrowing and references</strong><span class="kind new">New</span></div>
+  <div class="meta">rust.borrowing <span class="src graph">graph</span></div></div>
+  <form method="post" action="/gaps/5/remove"><button class="btn small" type="submit" aria-label="Remove Borrowing and references">Remove</button></form></li>
+      <li><div><div class="row"><strong>Traits</strong><span class="kind false">False friend</span></div>
+  <div class="meta">rust.traits <span class="src graph">graph</span></div></div>
+  <form method="post" action="/gaps/6/remove"><button class="btn small" type="submit" aria-label="Remove Traits">Remove</button></form></li>
+      <li><div><div class="row"><strong>Generics with trait bounds</strong><span class="kind transfers">Transfers</span></div>
+  <div class="meta">rust.generics <span class="src graph">graph</span></div></div>
+  <form method="post" action="/gaps/9/remove"><button class="btn small" type="submit" aria-label="Remove Generics with trait bounds">Remove</button></form></li>
+      <li><div><div class="row"><strong>Async and Futures</strong><span class="kind false">False friend</span></div>
+  <div class="meta">rust.async <span class="src graph">graph</span></div></div>
+  <form method="post" action="/gaps/7/remove"><button class="btn small" type="submit" aria-label="Remove Async and Futures">Remove</button></form></li>
+      <li><div><div class="row"><strong>Lifetimes</strong><span class="kind new">New</span></div>
+  <div class="meta">rust.lifetimes <span class="src graph">graph</span></div></div>
+  <form method="post" action="/gaps/8/remove"><button class="btn small" type="submit" aria-label="Remove Lifetimes">Remove</button></form></li>
+      <li><div><div class="row"><strong>Send and Sync</strong><span class="kind new">New</span></div>
+  <div class="meta">rust.send-sync <span class="src graph">graph</span></div></div>
+  <form method="post" action="/gaps/10/remove"><button class="btn small" type="submit" aria-label="Remove Send and Sync">Remove</button></form></li>
+      <li><div><div class="row"><strong>Modules and crates</strong><span class="kind transfers">Transfers</span></div>
+  <div class="meta">rust.modules <span class="src graph">graph</span></div></div>
+  <form method="post" action="/gaps/11/remove"><button class="btn small" type="submit" aria-label="Remove Modules and crates">Remove</button></form></li>
+    </ul>
+    <form class="small muted row" style="margin-top:8px" method="post" action="/gaps/restore/rust.macros"><span>Removed by you: <strong>Macros</strong></span><button class="btn small ghost" type="submit">Restore</button></form>
+  </section>
+
+  <section class="card">
+    <h2>Add a gap</h2>
+    <form method="post" action="/gaps">
+      <label class="f" for="ag">Skill from the graph</label>
+      <select id="ag" name="skill_id"><option>Macros (rust.macros)</option><option>Cargo and crates (rust.cargo)</option><option>Smart pointers (rust.smart-pointers)</option><option>Golang</option></select>
+      <button class="btn block" style="margin-top:12px" type="submit">Add gap</button>
+    </form>
+    <p class="tiny muted" style="margin-top:8px">Adding or removing a gap creates a new path version.</p>
+  </section>
+
+  <section class="card">
+    <div class="spread"><h2>Suggested additions</h2><span class="src agent">agent</span></div>
+    <p class="small muted">The agent suggested these from your profile notes. Nothing is added until you accept it.</p>
+    <ul class="gaps">
+      <li><div><strong>Smart pointers: Box, Rc</strong><div class="meta">rust.smart-pointers - in the skill graph</div></div>
+        <div class="row"><form method="post" action="/gaps/suggest/1/accept"><button class="btn small primary" type="submit">Accept</button></form><form method="post" action="/gaps/suggest/1/reject"><button class="btn small" type="submit">Reject</button></form></div></li>
+      <li><div><strong>Tokio internals</strong><div class="meta">Not in the skill graph. Accepting adds it as your own gap without graph links.</div></div>
+        <div class="row"><form method="post" action="/gaps/suggest/2/accept"><button class="btn small" type="submit">Accept</button></form><form method="post" action="/gaps/suggest/2/reject"><button class="btn small" type="submit">Reject</button></form></div></li>
+    </ul>
+  </section>
+</main><div class="mock-label mock-only">State: no gaps left</div><main class="stack"><section class="card"><h2>No gaps</h2><p class="muted">Your skills already cover every concept for this goal, or you removed them all. Add a gap or pick a further goal.</p></section></main>
+</body>
+</html>

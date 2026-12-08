@@ -1,0 +1,151 @@
+---
+topic: Agentic learning-path product for the Proxify hackathon challenge Go beyond your stack (Rust, server-rendered web app)
+goal: A new, agent-native way of thinking about the product, not fill-a-form-get-a-list; covers all five core capabilities (skill profile, gap analysis with add/remove, learning path, progress check incl. path changes, agent feature incl. LLM failure); buildable by Wed 9 Dec 09:00 CET
+mode: autonomous
+created: 2026-12-08T22:08
+status: complete
+---
+
+- (direction) headless run launched by an orchestrator; no human in the loop; Ideate-for-me stance
+- (direction) stack is Rust (assigned, far tier); user's home stack is TypeScript
+- (direction) interface is a mobile-friendly web app, not a terminal tool and not native mobile; whole codebase in Rust (e.g. server-rendered) so no TypeScript frontend that could count as home stack
+- (direction) build on the user's insight: tutorials ignore what I already know from TypeScript
+- (direction) stay anchored to the five core capabilities; judges score idiomatic Rust and the agent feature incl. behaviour when the LLM call fails
+- (direction) deadline Wed 9 Dec 09:00 CET, now evening Tue 8 Dec: one night of build time
+- (direction) no emojis in any output
+- (insight) skills.json has 100 skills with parent_id hierarchy (e.g. TypeScript under JavaScript, Angular under TypeScript) and contains no Rust node at all: the goal stack is missing from the graph the gap analysis must start from
+- (technique) started First Principles Thinking
+- (idea) bedrock fact: a learner is never empty; the path should be computed as a diff between what they know and the goal, not a curriculum from zero
+- (idea) a learning step is really a translation: concept X you already own, rendered in the target stack, plus what breaks in translation
+- (idea) every gap has three kinds: transfers cleanly, false friend (looks the same, behaves differently), genuinely new ground
+- (idea) TS-to-Rust false friends worth naming: union types vs enums, interfaces vs traits, async/await vs Futures that do nothing until polled, null/undefined vs Option, try/catch vs Result and ?
+- (idea) genuinely new ground for a TS dev in Rust: ownership, borrowing, lifetimes, no garbage collector, Send/Sync, macros
+- (idea) the graph is the skeleton, the agent is the flesh: deterministic path from skills.json first, LLM only annotates and personalises it
+- (idea) gap analysis from the graph = walk parents and siblings of the goal node; for a goal absent from the graph, the agent proposes where to graft it (Rust as a new root, related to C++ and Golang)
+- (idea) profile is evidence, not a form: levels and years attached to the skills you claim, each with an optional 'how I know' line
+- (idea) the minimum unit of progress is a proof (snippet, answer, link to commit), not a checkbox
+- (idea) a path is a versioned value: changing the goal or adding/removing a skill makes a new version, not a mutation
+- (technique) started Assumption Reversal
+- (idea) reverse 'user fills a profile': the agent interviews you in a short chat and writes the profile, you only correct it
+- (idea) reverse 'user fills a profile' further: paste a package.json, a CV paragraph or a GitHub repo description and the agent proposes skills with levels, each one accept/reject
+- (idea) reverse 'path is a list the app gives you': the path is a conversation thread where each step is a message you can reply to, argue with or skip
+- (idea) reverse 'learn the new stack': learn by porting a small thing you already wrote in TypeScript, the path is the port plan
+- (idea) reverse 'gap = what you lack': show first what you already have that counts toward the goal (the head start), then the gaps
+- (idea) reverse 'the app grades you': you grade the agent's explanation, and a thumbs-down triggers a re-explanation from a different known concept
+- (idea) reverse 'steps are content': steps are questions the learner must be able to answer, content is just a pointer to official docs (The Book, Rust by Example)
+- (idea) reverse 'path is linear': the path is a small DAG and the next step is whichever unlocked node is cheapest given what you know
+- (idea) reverse 'progress is stored': progress is derived, recomputed from the evidence log every render, so path changes never corrupt it
+- (technique) started Analogical Thinking
+- (idea) language learning analogy: a Spanish speaker learning Italian gets a cognates list and a false-friends list first, do the same for TS to Rust
+- (idea) Rosetta Stone analogy: every step shows the same idea side by side, TS on the left, Rust on the right, with the difference highlighted
+- (idea) git rebase analogy: when the goal changes, completed steps are replayed onto the new path; steps that no longer apply are shown as dropped, new ones as inserted
+- (idea) GPS rerouting analogy: progress check says 'rerouting' when the path changes, keeps your position, shows the added and removed distance
+- (idea) compiler analogy: the profile is source, the goal is target, the agent is a compiler that emits a path and warnings (risky assumptions about your level)
+- (idea) travel adapter analogy: each step is an adapter plug from a TS habit to a Rust socket
+- (idea) chess opening book analogy: common TS-dev mistakes in Rust are known lines; the agent recognises which line you are in from your answer and prescribes the refutation
+- (idea) pilot type-rating analogy: an experienced pilot moving to a new aircraft does a differences course, not ab initio training; name the product a differences course
+- (technique) started Empathy Map (TS developer assigned Rust overnight)
+- (idea) says: I don't need to be told what a variable is; thinks: which of my instincts will betray me; does: skims tutorials for the hard parts; feels: impatient and slightly threatened
+- (idea) unmet need: a filter that removes chapter one of every tutorial, the path should mark known steps as skipped with the reason 'you know this from TypeScript'
+- (idea) unmet need: confidence about which habits are dangerous, a 'habits that will bite you' panel ranked by how strongly the profile suggests the habit
+- (idea) unmet need: speed, a step should fit in 10 to 20 minutes on a phone at night, with one check question at the end
+- (idea) mobile reality: the check must be answerable with thumbs, so multiple-choice prediction ('does this compile? what does it print?') beats typing code
+- (idea) the 'explain it in my terms' button on every step: the agent re-explains using a concept from your profile (e.g. ownership via React state immutability)
+- (idea) emotional beat: show the head start number first, e.g. 'you already cover 6 of 14 concepts on this path through TypeScript'
+- (technique) started Job to Be Done
+- (idea) the job: become productive enough in a far stack to ship something by a deadline, not to master it
+- (idea) so the goal field should accept a project ('build a REST API in Rust by tomorrow') not only a role or stack, and the path is trimmed to what that project needs
+- (idea) goal types from the spec map to three path shapes: role = broad, project = narrow and ordered by build order, new stack = differences course
+- (idea) the job includes knowing when to stop: a 'good enough for the goal' line drawn across the path
+- (idea) a second job: explain to a reviewer what I learned, so the progress page doubles as a shareable learning record
+- (technique) started Morphological Analysis (parameters: web framework, templating, interactivity, storage, LLM client, agent shape)
+- (idea) web framework option: Axum on Tokio, the most common idiomatic choice and well known to judges
+- (idea) templating option: Askama (compile-time checked templates, idiomatic and type-safe) vs Maud (HTML as a Rust macro); compile-time templates are a nice idiomatic talking point
+- (idea) interactivity option: plain HTML forms with full-page posts work on mobile with zero JS; htmx as a vendored static file adds partial swaps without any TS in the codebase
+- (idea) interactivity option: Leptos SSR with hydration keeps everything in Rust including client code, but costs build time and risk overnight
+- (idea) storage option: SQLite via sqlx with compile-time checked queries and migrations; alternative a JSON file behind a Mutex for speed
+- (idea) domain modelled with enums: StepState { Todo, Done(Evidence), Skipped(Reason), Dropped }, GapKind { Transfers, FalseFriend, New }, Goal { Role, Project, Stack }
+- (idea) skill graph loaded once from skills.json with serde into an Arc<SkillGraph> in Axum state; gap analysis is pure functions over it with unit tests
+- (idea) LLM client: reqwest to an HTTP API with a typed request/response via serde, behind a trait (e.g. Tutor) so a fake implementation drives tests and the offline path
+- (idea) agent shape option: tool-using loop where the LLM may call get_profile, get_graph_neighbors, propose_step, grade_answer, each implemented in Rust
+- (idea) agent shape option: single structured-output call per action (annotate path, grade answer) parsed into Rust structs; simpler and more reliable overnight
+- (idea) errors as a thiserror enum (Timeout, RateLimited, BadJson, Upstream) mapped to user-facing degraded states, never a 500 page
+- (idea) API key only from an environment variable read at startup, never stored or logged, per the 'never keep a secret' rule
+- (technique) started Chaos Engineering (break the agent feature on purpose)
+- (idea) LLM times out: tokio timeout around the call, the page renders the graph-only path immediately with a visible 'agent offline, showing the graph path' state
+- (idea) LLM returns malformed JSON: parse into the Rust struct, on failure retry once with a repair prompt, then fall back to the deterministic annotation
+- (idea) LLM hallucinates a skill not in the graph: validate every skill id the agent returns against SkillGraph; unknown ones become 'suggested additions' the user must accept
+- (idea) LLM grading fails during a progress check: accept the answer provisionally as 'pending review' and let a retry button re-grade later; never lose the answer
+- (idea) a fault-injection switch (query param or env var like AGENT_FAULT=timeout) so the demo video can show failure behaviour on demand
+- (idea) cache the last good annotation per path version so a later failure shows stale-but-labelled content instead of nothing
+- (idea) circuit breaker: after N failures the app stops calling for a cooldown and says so, rather than making every click slow
+- (idea) every agent output tagged with its source (graph, agent, cache) in the UI so the judge can see exactly what the LLM changed
+- (technique) started Reverse Brainstorming (how to make this product fail the judges)
+- (idea) fail: a chat box bolted on a CRUD app; invert: the agent must change a core capability's output, not sit beside it
+- (idea) fail: a beautiful path for skills unrelated to the graph; invert: every step cites the graph node(s) it closes
+- (idea) fail: unidiomatic Rust full of unwrap and clone; invert: Result everywhere, ? operator, newtypes for ids, clippy clean, a few unit tests on gap logic
+- (idea) fail: demo cannot show path change; invert: a one-click 'change goal' and 'remove skill' that visibly rebases the path with a diff
+- (idea) fail: demo needs a working key and the network; invert: offline mode is a first-class feature, not an error
+- (idea) fail: overbuilding overnight; invert: cut every extension until the five capabilities are recorded on video
+- (technique) started Role Playing (judge, Proxify talent manager, the learner at 2am)
+- (idea) judge wants to see in three minutes: profile, gaps with add/remove, path, progress plus rebase, agent on and off; script the video around one persona's journey
+- (idea) judge reading the code wants: small modules (graph, profile, gap, path, progress, agent, web), domain types free of web concerns, tests on the pure core
+- (idea) Proxify talent manager wants: a reusable picture of 'which known skills transfer to which stacks', the transfer map is valuable beyond one learner
+- (idea) talent manager wants: estimated time to productive in the new stack, derived from how many steps are skipped as transfers
+- (idea) learner at 2am wants: one next step on screen, not the whole map; the home screen is 'next step' with the map one tap away
+- (idea) learner wants: to say 'I already know this' and have the agent challenge it with one quick question rather than just trusting or ignoring the claim
+- (technique) started Cross-Pollination (fitness apps, airline loyalty, code review, flight simulators)
+- (idea) from fitness apps: a streak is wrong for an overnight build; borrow instead the 'readiness' score, how ready you are for the goal right now
+- (idea) from code review: progress evidence is reviewed like a PR, the agent leaves inline comments on your pasted snippet
+- (idea) from flight simulators: a checkride at the end of a cluster of steps, three predictions in a row to mark the cluster done
+- (idea) from airline status: skills earned on one path carry over when you change the goal, shown as 'credited from previous path'
+- (idea) from Duolingo placement test: an optional 5-question placement quiz at profile time to verify claimed levels and skip steps
+- (technique) started Ship in 60 Minutes (the overnight cut)
+- (idea) one seeded persona (TS dev, goal Rust) plus the ability to create one more profile is enough to demo, no auth
+- (idea) hand-write a small transfer table (about 15 TS concepts to Rust counterparts with GapKind) as a static Rust/TOML file; the agent personalises it, it does not invent it
+- (idea) add a Rust node to the in-memory graph at load time as a documented extension of skills.json, so gap analysis works for the goal without editing the provided file
+- (idea) path shape for the demo: 8 to 12 steps, each step = title, known anchor, difference, one check question
+- (idea) single SQLite file, three tables: profiles (with skills json), path_versions, evidence
+- (idea) plain forms plus a sprinkle of htmx; no client build step at all, cargo run is the only command in the README
+- (idea) cut: accounts, multiple languages, content hosting, spaced repetition, analytics
+- (technique) started Kill the Crown Jewel (remove the LLM entirely)
+- (idea) without the LLM the product must still deliver all five capabilities from graph plus transfer table; this baseline is exactly the failure mode, so build it first
+- (idea) what the LLM uniquely adds over the baseline: reading free-text evidence, personalised 'why this differs for you' notes, grading open answers, proposing skills from pasted text, explaining the path diff in plain words
+- (idea) make that difference the demo moment: toggle agent off and on on the same step and show the before and after
+- (technique) started Concept Blending
+- (idea) path plus changelog = a path that has a visible history of versions, each with an agent-written 'why it changed' note
+- (idea) profile plus compiler = profile lint, the agent warns 'you claim React expert but no TypeScript generics, verify?'
+- (idea) gap analysis plus diff view = gaps rendered as a unified diff: + skills to gain, - skills you chose to drop, unchanged context lines are what transfers
+- (idea) progress check plus rustc = check questions written as compiler-error predictions, teaching to read rustc errors, which is itself the most transferable Rust skill
+- (direction) user resumed interactively: brainstorm the spec idea and come out with a solution; the solution must include updating README.md and the other submission docs
+- (technique) started Submission Docs as Product (README, worklog, agent files)
+- (idea by coach) README.md is currently the challenge brief; the submission README must name the stack (Rust) and explain how to run locally, so it gets rewritten as the product README
+- (idea by coach) keep the challenge brief for agents: move it to docs/CHALLENGE.md and link it from README and AGENTS.md, so nothing the agents rely on is lost
+- (idea by coach) README structure: one-line pitch, stack (Rust, axum, askama, sqlx/SQLite), run locally (cargo run, optional LLM env var), the five capabilities mapped to screens, agent feature and failure modes, fault injection, tests, repo layout, links to worklog and video
+- (idea by coach) README has a 'Five capabilities' table mirroring the judges' table, each row pointing to the route and the module that implements it, so judges can verify quickly
+- (idea by coach) README run section works with zero secrets: cargo run starts in offline graph-only mode; setting ANTHROPIC_API_KEY turns the agent on; AGENT_FAULT=timeout|badjson shows failure handling
+- (idea by coach) .worklog/README.md: fill 'About your build' now (Rust, web UI, Claude Code with Opus 5.5, LLM Claude via HTTP, extensions) and log D1..Dn as decisions are made, in the same commit as the first code
+- (idea by coach) seed decisions from this brainstorm: D1 Rust + axum server-rendered UI, D2 graph-first deterministic planner with LLM as enrichment, D3 Rust node grafted onto the graph at load time, D4 Tutor trait with offline fallback and fault injection, D5 SQLite via sqlx, D6 path versions with rebase diff
+- (idea by coach) delete the worklog example block before submitting; keep the log under 200 lines
+- (idea by coach) commit trailers 'Decision: Dn' on every carrying commit; add a pre-submit checklist in README or docs listing git log --grep checks
+- (idea by coach) AGENTS.md (or CLAUDE.md in repo) describing module layout, idioms (no unwrap outside tests, thiserror, clippy clean), how to run tests; doubles as agent files for the submission
+- (idea by coach) scrub session logs of paths, emails and account IDs before submission; .claude folder and _bmad config are submitted as agent files
+- (idea by coach) Cargo.toml metadata (description, license, rust-version) and a docs/demo-script.md with the 3-minute video storyboard
+- (idea by coach) superseded manual brainstorm in _bmad-output/_superseded-manual-brainstorm conflicts in places (generic sat-nav vs TS-to-Rust differences course); resolve by keeping the generic engine with home-stack bridge notes, TS->Rust as the demo persona
+- (technique) converge: Affinity Clustering then MoSCoW
+- (decision) clusters: (A) differences course / translation framing, (B) graph-first deterministic core, (C) versioned path + rebase diff, (D) evidence-based progress, (E) agent as enrichment with first-class failure, (F) idiomatic Rust architecture, (G) submission docs
+- (decision) SOLUTION: skillpath, a 'differences course' web app in Rust: graph-first planner over skills.json produces gaps and path; each step tagged Transfers / FalseFriend / New relative to the home stack; agent personalises and grades; path changes rebase with a visible diff; everything works offline
+- (decision) MUST: profile (skills, level 1-5, years, goal Role|Project|Stack) stored in SQLite
+- (decision) MUST: gap analysis from skills.json (goal node + ancestors minus known), Rust node grafted at load time, user add/remove gaps
+- (decision) MUST: path = topological order of gaps, each step with known anchor, difference, GapKind, one check question; head-start count shown first
+- (decision) MUST: progress = derived from evidence log; next step on home screen; goal change or gap edit creates a new path version shown as a rebase diff (kept / dropped / inserted)
+- (decision) MUST: agent feature via Tutor trait (Claude over reqwest): personalised bridge notes + grading open answers; timeout, bad JSON, unknown skill ids handled; source badge graph/agent/cache; AGENT_FAULT switch for the demo
+- (decision) MUST: README.md rewritten as product README (stack, cargo run, env vars, capabilities table, failure modes); challenge brief moved to docs/CHALLENGE.md; .worklog/README.md filled with About your build and D1..D6 logged as built
+- (decision) SHOULD: agent proposes skills from pasted package.json or CV text (accept/reject), 'explain it in my terms' button, agent-written 'why the path changed' note, cached last-good annotation
+- (decision) COULD: profile lint, placement quiz, compiler-error prediction questions, circuit breaker, readiness score, htmx partial swaps
+- (decision) WON'T this time: accounts/auth, Leptos hydration, tool-using agent loop, spaced repetition, analytics, multiple personas beyond one seed + one created
+- (decision) build order: domain + graph + gap (pure, tested) -> SQLite profile -> path + versions/diff -> axum/askama pages -> Tutor trait with Offline impl -> Claude impl + fault injection -> README/worklog/AGENTS.md -> demo script and recording
+- (insight) the offline baseline (Kill the Crown Jewel) and the LLM failure path (Chaos Engineering) are the same code: build the graph-only path first and the scored 'LLM fails' criterion is satisfied by construction
+- (insight) versioned path (First Principles) + derived progress (Assumption Reversal) + git rebase analogy are one idea: progress never corrupts because it is recomputed against each path version, and the diff view is the progress-check 'what happens if the path changes' demo moment
+- (insight) the README capabilities table is itself a judging aid: it is where the five capabilities, the idiomatic-Rust story and the failure modes get named, so docs work is scored work, not overhead
+- (insight) the TS->Rust false-friends table is both the product's differentiator and evidence of the author's own learning in the far stack, which is the theme of the challenge

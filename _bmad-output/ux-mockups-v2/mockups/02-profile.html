@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Profile - skillpath v2 mockup</title>
+<style>
+/* skillpath v2 mockup CSS. Tokens: shadcn/ui CSS variables (HSL triplets), see ../DESIGN.md.
+   Utilities below the base layer are generated only for the classes this page uses,
+   the same output the Tailwind standalone CLI would produce. Theme: follows the OS;
+   mock-only #light / #dark URL fragments force a theme (pure CSS). */
+:root{--font-sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+--font-mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;--radius:0.5rem;color-scheme:light;--background:0 0% 100%;--foreground:240 10% 3.9%;--card:0 0% 100%;--card-foreground:240 10% 3.9%;--popover:0 0% 100%;--popover-foreground:240 10% 3.9%;--primary:16 74% 41%;--primary-foreground:0 0% 100%;--secondary:240 4.8% 95.9%;--secondary-foreground:240 5.9% 10%;--muted:240 4.8% 95.9%;--muted-foreground:240 3.8% 42%;--accent:240 4.8% 95.9%;--accent-foreground:240 5.9% 10%;--destructive:0 72% 45%;--destructive-foreground:0 0% 100%;--border:240 5.9% 90%;--input:240 5.9% 88%;--ring:16 74% 41%;--success:152 52% 29%;--success-muted:146 45% 93%;--warning:38 100% 27%;--warning-muted:43 89% 92%;--info:221 69% 45%;--info-muted:220 78% 95%;--sidebar:240 4.8% 97.5%;--sidebar-foreground:240 5.3% 26%;--sidebar-accent:240 4.8% 93%;--sidebar-border:240 5.9% 90%;--code:240 4.8% 96.5%;}
+@media (prefers-color-scheme:dark){:root:not(:has(#light:target)){color-scheme:dark;--background:240 10% 3.9%;--foreground:0 0% 98%;--card:240 7% 6%;--card-foreground:0 0% 98%;--popover:240 7% 7%;--popover-foreground:0 0% 98%;--primary:18 82% 65%;--primary-foreground:240 10% 6%;--secondary:240 3.7% 15.9%;--secondary-foreground:0 0% 98%;--muted:240 3.7% 15.9%;--muted-foreground:240 5% 66%;--accent:240 3.7% 15.9%;--accent-foreground:0 0% 98%;--destructive:0 80% 66%;--destructive-foreground:240 10% 6%;--border:240 3.7% 17%;--input:240 3.7% 20%;--ring:18 82% 65%;--success:145 50% 62%;--success-muted:145 35% 13%;--warning:43 74% 57%;--warning-muted:43 55% 12%;--info:218 100% 77%;--info-muted:220 42% 17%;--sidebar:240 6% 5.5%;--sidebar-foreground:240 4.8% 85%;--sidebar-accent:240 3.7% 14%;--sidebar-border:240 3.7% 15.9%;--code:240 5% 9%;}}
+:root:has(#dark:target),.dark{color-scheme:dark;--background:240 10% 3.9%;--foreground:0 0% 98%;--card:240 7% 6%;--card-foreground:0 0% 98%;--popover:240 7% 7%;--popover-foreground:0 0% 98%;--primary:18 82% 65%;--primary-foreground:240 10% 6%;--secondary:240 3.7% 15.9%;--secondary-foreground:0 0% 98%;--muted:240 3.7% 15.9%;--muted-foreground:240 5% 66%;--accent:240 3.7% 15.9%;--accent-foreground:0 0% 98%;--destructive:0 80% 66%;--destructive-foreground:240 10% 6%;--border:240 3.7% 17%;--input:240 3.7% 20%;--ring:18 82% 65%;--success:145 50% 62%;--success-muted:145 35% 13%;--warning:43 74% 57%;--warning-muted:43 55% 12%;--info:218 100% 77%;--info-muted:220 42% 17%;--sidebar:240 6% 5.5%;--sidebar-foreground:240 4.8% 85%;--sidebar-accent:240 3.7% 14%;--sidebar-border:240 3.7% 15.9%;--code:240 5% 9%;}
+*,::before,::after{box-sizing:border-box;border-width:0;border-style:solid;border-color:hsl(var(--border))}
+html{line-height:1.5;-webkit-text-size-adjust:100%;font-family:var(--font-sans)}
+body{margin:0;background:hsl(var(--background));color:hsl(var(--foreground));font-size:16px}
+h1,h2,h3,h4,p,pre,figure,blockquote,dl,dd,ul,ol,fieldset{margin:0;padding:0}
+fieldset{border:0;min-width:0} legend{padding:0}
+ul,ol{list-style:none}
+h1,h2,h3,h4{font-size:inherit;font-weight:inherit}
+a{color:inherit;text-decoration:inherit}
+button,input,select,textarea{font:inherit;color:inherit;margin:0;background:transparent;line-height:inherit}
+button{cursor:pointer}
+svg{display:block;flex-shrink:0}
+table{border-collapse:collapse;width:100%}
+code,pre,kbd,samp{font-family:var(--font-mono)}
+input[type=radio],input[type=checkbox]{accent-color:hsl(var(--primary));width:1rem;height:1rem}
+select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 15px) 50%,calc(100% - 10px) 50%;background-size:5px 5px;background-repeat:no-repeat}
+:focus-visible{outline:2px solid hsl(var(--ring));outline-offset:2px}
+summary{list-style:none;cursor:pointer}
+summary::-webkit-details-marker{display:none}
+details[open] > summary .chev{transform:rotate(90deg)}
+.chev{transition:transform .15s}
+::placeholder{color:hsl(var(--muted-foreground))}
+@keyframes pulse{50%{opacity:.5}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes blink{50%{opacity:0}}
+.caret{display:inline-block;width:.45em;height:1.05em;margin-left:1px;background:hsl(var(--foreground));vertical-align:text-bottom;animation:blink 1s steps(1) infinite}
+.code{background:hsl(var(--code));border:1px solid hsl(var(--border));border-radius:calc(var(--radius) - 2px);padding:.625rem .75rem;font-size:.8125rem;line-height:1.55;overflow-x:auto;white-space:pre}
+.ic{background:hsl(var(--muted));border-radius:4px;padding:.05em .3em;font-size:.86em;font-family:var(--font-mono)}
+.scroll-area{scrollbar-width:thin;scrollbar-color:hsl(var(--border)) transparent}
+.prose-chat p + p{margin-top:.5rem}
+.tok-k{color:hsl(var(--primary))} .tok-c{color:hsl(var(--muted-foreground))} .tok-e{color:hsl(var(--destructive))}
+form .ctx-nid{display:none}
+.backdrop{background:rgb(0 0 0 / .55)}
+.dotgrid{background-image:radial-gradient(hsl(var(--border)) 1px,transparent 1px);background-size:16px 16px}
+/* mock-only chrome: drop when porting (and set --mockbar to 0px) */
+:root{--mockbar:31px}
+.theme-anchor{position:absolute;top:0;left:0}
+.mock-bar{font-size:.75rem;background:hsl(var(--muted));color:hsl(var(--muted-foreground));border-bottom:1px dashed hsl(var(--border));padding:.375rem 1rem;display:flex;gap:.75rem;flex-wrap:wrap;align-items:center}
+.mock-bar a{text-decoration:underline;text-underline-offset:3px}
+.mock-label{font-size:.6875rem;text-transform:uppercase;letter-spacing:.08em;color:hsl(var(--muted-foreground));font-weight:600}
+.align-top{vertical-align:top}
+.antialiased{-webkit-font-smoothing:antialiased}
+.bg-background{background-color:hsl(var(--background))}
+.bg-background\/95{background-color:hsl(var(--background) / 0.95)}
+.bg-card{background-color:hsl(var(--card))}
+.bg-muted{background-color:hsl(var(--muted))}
+.bg-muted\/40{background-color:hsl(var(--muted) / 0.4)}
+.bg-muted\/50{background-color:hsl(var(--muted) / 0.5)}
+.bg-primary{background-color:hsl(var(--primary))}
+.bg-primary\/10{background-color:hsl(var(--primary) / 0.1)}
+.bg-primary\/15{background-color:hsl(var(--primary) / 0.15)}
+.bg-primary\/5{background-color:hsl(var(--primary) / 0.05)}
+.bg-secondary{background-color:hsl(var(--secondary))}
+.bg-sidebar{background-color:hsl(var(--sidebar))}
+.bg-sidebar-accent{background-color:hsl(var(--sidebar-accent))}
+.bg-success{background-color:hsl(var(--success))}
+.bg-success-muted{background-color:hsl(var(--success-muted))}
+.bg-transparent{background-color:transparent}
+.bg-warning-muted{background-color:hsl(var(--warning-muted))}
+.block{display:block}
+.border{border-width:1px}
+.border-b{border-bottom-width:1px}
+.border-dashed{border-style:dashed}
+.border-destructive{border-color:hsl(var(--destructive))}
+.border-input{border-color:hsl(var(--input))}
+.border-primary\/30{border-color:hsl(var(--primary) / 0.3)}
+.border-primary\/40{border-color:hsl(var(--primary) / 0.4)}
+.border-primary\/50{border-color:hsl(var(--primary) / 0.5)}
+.border-r{border-right-width:1px}
+.border-t{border-top-width:1px}
+.border-transparent{border-color:transparent}
+.break-words{overflow-wrap:break-word}
+.contents{display:contents}
+.divide-x > :not([hidden]) ~ :not([hidden]){border-left-width:1px;border-color:hsl(var(--border))}
+.flex{display:flex}
+.flex-1{flex:1 1 0%}
+.flex-col{flex-direction:column}
+.flex-wrap{flex-wrap:wrap}
+.focus-visible\:outline-none:focus-visible{outline:2px solid transparent;outline-offset:2px}
+.focus-visible\:ring-1:focus-visible{box-shadow:0 0 0 1px var(--tw-ring-color, hsl(var(--ring)))}
+.focus-visible\:ring-destructive:focus-visible{--tw-ring-color:hsl(var(--destructive))}
+.focus-visible\:ring-ring:focus-visible{--tw-ring-color:hsl(var(--ring))}
+.focus-within\:ring-1:focus-within{box-shadow:0 0 0 1px var(--tw-ring-color, hsl(var(--ring)))}
+.font-bold{font-weight:700}
+.font-medium{font-weight:500}
+.font-mono{font-family:var(--font-mono)}
+.font-normal{font-weight:400}
+.font-semibold{font-weight:600}
+.gap-0\.5{gap:0.125rem}
+.gap-1{gap:0.25rem}
+.gap-1\.5{gap:0.375rem}
+.gap-2{gap:0.5rem}
+.gap-3{gap:0.75rem}
+.gap-x-1\.5{column-gap:0.375rem}
+.grid{display:grid}
+.grid-cols-1{grid-template-columns:repeat(1,minmax(0,1fr))}
+.h-14{height:3.5rem}
+.h-2{height:0.5rem}
+.h-5{height:1.25rem}
+.h-8{height:2rem}
+.h-9{height:2.25rem}
+.h-full{height:100%}
+.hidden{display:none}
+.hover\:bg-accent:hover{background-color:hsl(var(--accent))}
+.hover\:bg-primary\/90:hover{background-color:hsl(var(--primary) / 0.9)}
+.hover\:bg-secondary\/80:hover{background-color:hsl(var(--secondary) / 0.8)}
+.hover\:bg-sidebar-accent:hover{background-color:hsl(var(--sidebar-accent))}
+.hover\:text-accent-foreground:hover{color:hsl(var(--accent-foreground))}
+.hover\:text-foreground:hover{color:hsl(var(--foreground))}
+.inline-flex{display:inline-flex}
+.items-baseline{align-items:baseline}
+.items-center{align-items:center}
+.items-end{align-items:flex-end}
+.items-start{align-items:flex-start}
+.justify-between{justify-content:space-between}
+.justify-center{justify-content:center}
+.justify-end{justify-content:flex-end}
+.leading-\[18px\]{line-height:18px}
+.leading-relaxed{line-height:1.625}
+.leading-tight{line-height:1.25}
+.max-h-24{max-height:6rem}
+.max-w-3xl{max-width:48rem}
+.max-w-\[88\%\]{max-width:88%}
+.max-w-full{max-width:100%}
+.mb-1{margin-bottom:0.25rem}
+.mb-6{margin-bottom:1.5rem}
+.min-w-0{min-width:0}
+.min-w-\[640px\]{min-width:640px}
+.ml-1{margin-left:0.25rem}
+.ml-auto{margin-left:auto}
+.mt-1{margin-top:0.25rem}
+.mt-2{margin-top:0.5rem}
+.mt-4{margin-top:1rem}
+.mt-5{margin-top:1.25rem}
+.mt-6{margin-top:1.5rem}
+.mt-auto{margin-top:auto}
+.mx-3{margin-left:0.75rem;margin-right:0.75rem}
+.mx-auto{margin-left:auto;margin-right:auto}
+.outline-none{outline:2px solid transparent;outline-offset:2px}
+.overflow-hidden{overflow:hidden}
+.overflow-x-auto{overflow-x:auto}
+.overflow-y-auto{overflow-y:auto}
+.p-1{padding:0.25rem}
+.p-3{padding:0.75rem}
+.p-4{padding:1rem}
+.p-5{padding:1.25rem}
+.pb-1{padding-bottom:0.25rem}
+.pb-2{padding-bottom:0.5rem}
+.pb-3{padding-bottom:0.75rem}
+.pl-2{padding-left:0.5rem}
+.pl-3{padding-left:0.75rem}
+.pr-8{padding-right:2rem}
+.pt-4{padding-top:1rem}
+.px-1{padding-left:0.25rem;padding-right:0.25rem}
+.px-1\.5{padding-left:0.375rem;padding-right:0.375rem}
+.px-2{padding-left:0.5rem;padding-right:0.5rem}
+.px-2\.5{padding-left:0.625rem;padding-right:0.625rem}
+.px-3{padding-left:0.75rem;padding-right:0.75rem}
+.px-4{padding-left:1rem;padding-right:1rem}
+.py-0\.5{padding-top:0.125rem;padding-bottom:0.125rem}
+.py-1{padding-top:0.25rem;padding-bottom:0.25rem}
+.py-1\.5{padding-top:0.375rem;padding-bottom:0.375rem}
+.py-2{padding-top:0.5rem;padding-bottom:0.5rem}
+.py-3{padding-top:0.75rem;padding-bottom:0.75rem}
+.relative{position:relative}
+.resize-none{resize:none}
+.rounded{border-radius:0.25rem}
+.rounded-full{border-radius:9999px}
+.rounded-lg{border-radius:var(--radius)}
+.rounded-md{border-radius:calc(var(--radius) - 2px)}
+.rounded-sm{border-radius:calc(var(--radius) - 4px)}
+.rounded-xl{border-radius:calc(var(--radius) + 4px)}
+.shadow{box-shadow:0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)}
+.shadow-sm{box-shadow:0 1px 2px 0 rgb(0 0 0 / 0.05)}
+.shrink-0{flex-shrink:0}
+.size-2{width:0.5rem;height:0.5rem}
+.size-3{width:0.75rem;height:0.75rem}
+.size-3\.5{width:0.875rem;height:0.875rem}
+.size-4{width:1rem;height:1rem}
+.size-6{width:1.5rem;height:1.5rem}
+.size-7{width:1.75rem;height:1.75rem}
+.size-8{width:2rem;height:2rem}
+.space-y-0\.5 > :not([hidden]) ~ :not([hidden]){margin-top:0.125rem}
+.space-y-1 > :not([hidden]) ~ :not([hidden]){margin-top:0.25rem}
+.space-y-2 > :not([hidden]) ~ :not([hidden]){margin-top:0.5rem}
+.space-y-3 > :not([hidden]) ~ :not([hidden]){margin-top:0.75rem}
+.space-y-4 > :not([hidden]) ~ :not([hidden]){margin-top:1rem}
+.space-y-5 > :not([hidden]) ~ :not([hidden]){margin-top:1.25rem}
+.space-y-6 > :not([hidden]) ~ :not([hidden]){margin-top:1.5rem}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border-width:0}
+.sticky{position:sticky}
+.tabular-nums{font-variant-numeric:tabular-nums}
+.text-2xl{font-size:1.5rem;line-height:2rem}
+.text-\[10px\]{font-size:10px}
+.text-\[11px\]{font-size:11px}
+.text-base{font-size:1rem;line-height:1.5rem}
+.text-card-foreground{color:hsl(var(--card-foreground))}
+.text-destructive{color:hsl(var(--destructive))}
+.text-foreground{color:hsl(var(--foreground))}
+.text-left{text-align:left}
+.text-muted-foreground{color:hsl(var(--muted-foreground))}
+.text-muted-foreground\/60{color:hsl(var(--muted-foreground) / 0.6)}
+.text-primary{color:hsl(var(--primary))}
+.text-primary-foreground{color:hsl(var(--primary-foreground))}
+.text-right{text-align:right}
+.text-secondary-foreground{color:hsl(var(--secondary-foreground))}
+.text-sidebar-foreground{color:hsl(var(--sidebar-foreground))}
+.text-sm{font-size:0.875rem;line-height:1.25rem}
+.text-success{color:hsl(var(--success))}
+.text-warning{color:hsl(var(--warning))}
+.text-xs{font-size:0.75rem;line-height:1rem}
+.top-0{top:0}
+.tracking-tight{letter-spacing:-0.025em}
+.tracking-wider{letter-spacing:0.05em}
+.transition-colors{transition-property:color,background-color,border-color;transition-duration:150ms}
+.truncate{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.uppercase{text-transform:uppercase}
+.w-20{width:5rem}
+.w-24{width:6rem}
+.w-3{width:0.75rem}
+.w-48{width:12rem}
+.w-56{width:14rem}
+.w-full{width:100%}
+.whitespace-nowrap{white-space:nowrap}
+.z-10{z-index:10}
+@media (min-width:40rem){
+.sm\:inline{display:inline}
+.sm\:inline-flex{display:inline-flex}
+}
+@media (min-width:48rem){
+.md\:block{display:block}
+.md\:inline{display:inline}
+.md\:inline-flex{display:inline-flex}
+.md\:w-64{width:16rem}
+}
+@media (min-width:64rem){
+.lg\:col-start-2{grid-column-start:2}
+.lg\:flex{display:flex}
+.lg\:flex-col{flex-direction:column}
+.lg\:grid-cols-\[240px_1fr\]{grid-template-columns:240px 1fr}
+.lg\:h-\[calc\(100vh_-_var\(--mockbar\)\)\]{height:calc(100vh - var(--mockbar))}
+.lg\:hidden{display:none}
+.lg\:p-8{padding:2rem}
+.lg\:px-6{padding-left:1.5rem;padding-right:1.5rem}
+.lg\:sticky{position:sticky}
+.lg\:top-0{top:0}
+}
+@media (min-width:80rem){
+.xl\:border-l{border-left-width:1px}
+.xl\:border-t-0{border-top-width:0}
+.xl\:col-start-3{grid-column-start:3}
+.xl\:grid-cols-\[240px_1fr_400px\]{grid-template-columns:240px 1fr 400px}
+.xl\:h-\[calc\(100vh_-_var\(--mockbar\)\)\]{height:calc(100vh - var(--mockbar))}
+.xl\:hidden{display:none}
+.xl\:row-start-1{grid-row-start:1}
+.xl\:sticky{position:sticky}
+.xl\:top-0{top:0}
+}
+</style>
+</head>
+<body class="antialiased">
+<span id="light" class="theme-anchor"></span><span id="dark" class="theme-anchor"></span>
+<div class="mock-bar"><strong>Mockup v2</strong><span>Profile · validation error on Node.js years · Tutor proposes skills from a pasted package.json</span><span class="ml-auto"></span>
+<a href="#light">light</a><a href="#dark">dark</a><a href="../index.html">all screens</a></div>
+<div class="grid grid-cols-1 lg:grid-cols-[240px_1fr] xl:grid-cols-[240px_1fr_400px]">
+<aside class="hidden border-r bg-sidebar text-sidebar-foreground lg:flex lg:flex-col lg:sticky lg:top-0 lg:h-[calc(100vh_-_var(--mockbar))]"><div class="flex h-14 items-center gap-2 px-4"><a href="01-dashboard.html" class="text-base font-bold tracking-tight text-foreground">skill<span class="text-primary">path</span></a><span class="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-foreground ml-auto text-[10px]">demo</span></div><div class="px-3"><button type="button" class="flex w-full items-center gap-2 rounded-md border bg-background px-2 py-1.5 text-left shadow-sm hover:bg-accent"><span class="relative flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-foreground text-xs font-semibold">S</span><span class="min-w-0 flex-1"><span class="block text-sm font-medium leading-tight text-foreground">Sam (demo)</span><span class="block truncate text-[11px] text-muted-foreground">Goal: Stack: Rust</span></span><svg class="size-3.5 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div><nav class="mt-4 px-3" aria-label="Main"><p class="px-2 pb-1 text-[11px] font-medium text-muted-foreground">Learn</p><ul class="space-y-0.5"><li><a href="01-dashboard.html" class="flex h-8 w-full items-center gap-2 rounded-md px-2 text-sm hover:bg-sidebar-accent hover:text-foreground "><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></svg>Next step</a></li><li><a href="04-path.html" class="flex h-8 w-full items-center gap-2 rounded-md px-2 text-sm hover:bg-sidebar-accent hover:text-foreground "><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>Path</a></li><li><a href="03-gaps.html" class="flex h-8 w-full items-center gap-2 rounded-md px-2 text-sm hover:bg-sidebar-accent hover:text-foreground "><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Gaps<span class="ml-auto font-mono text-[11px] text-muted-foreground">11</span></a></li><li><a href="05-path-versions.html" class="flex h-8 w-full items-center gap-2 rounded-md px-2 text-sm hover:bg-sidebar-accent hover:text-foreground "><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M11 18H8a2 2 0 0 1-2-2V9"/></svg>Versions<span class="ml-auto font-mono text-[11px] text-muted-foreground">v2</span></a></li><li><a href="02-profile.html" class="flex h-8 w-full items-center gap-2 rounded-md px-2 text-sm hover:bg-sidebar-accent hover:text-foreground bg-sidebar-accent font-medium text-foreground" aria-current="page"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M6 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/></svg>Profile</a></li></ul></nav><div class="mx-3 mt-5 rounded-lg border bg-background p-3"><div class="flex items-baseline justify-between text-xs"><span class="font-medium text-foreground">Path v2</span><span class="text-muted-foreground tabular-nums">3 of 11</span></div><div class="relative h-2 w-full overflow-hidden rounded-full bg-primary/15 mt-2" role="progressbar" aria-valuemin="0" aria-valuemax="11" aria-valuenow="3" aria-label="3 of 11 steps done"><div class="h-full bg-primary" style="width:27%"></div></div><p class="mt-2 text-[11px] text-muted-foreground">Next: Ownership and moves</p></div><div class="mt-auto space-y-2 p-3"><div class="rounded-lg border bg-background p-3 text-xs"><div class="flex items-center gap-2 font-medium text-foreground"><span class="size-2 rounded-full bg-success"></span>Agent on</div><p class="mt-1 text-[11px] text-muted-foreground">ClaudeTutor, last call ok 14:02</p><p class="mt-1 font-mono text-[10px] text-muted-foreground">AGENT_FAULT=none</p></div><p class="flex items-center gap-1 px-1 text-[11px] text-muted-foreground"><kbd class="inline-flex h-5 items-center rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground">Cmd</kbd><kbd class="inline-flex h-5 items-center rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground">K</kbd><span class="ml-1">commands and questions</span></p></div></aside>
+<div class="min-w-0">
+<header class="sticky top-0 z-10 flex h-14 items-center gap-3 border-b bg-background/95 px-4 lg:px-6"><a href="09-phone.html" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring hover:bg-accent hover:text-accent-foreground size-8 lg:hidden" aria-label="Open navigation"><svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></a><a href="01-dashboard.html" class="text-base font-bold tracking-tight lg:hidden">skill<span class="text-primary">path</span></a><nav aria-label="Breadcrumb" class="hidden text-sm text-muted-foreground md:block"><span class="">You</span> <span class="text-muted-foreground/60">/</span> <span class="font-medium text-foreground">Profile</span></nav><a href="08-command-palette.html" class="ml-auto inline-flex h-8 items-center gap-2 rounded-md border bg-muted/50 px-2.5 text-sm text-muted-foreground shadow-sm hover:bg-accent md:w-64"><svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><span class="hidden whitespace-nowrap md:inline">Search or ask</span><span class="ml-auto hidden gap-0.5 md:inline-flex"><kbd class="inline-flex h-5 items-center rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground">Cmd</kbd><kbd class="inline-flex h-5 items-center rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground">K</kbd></span></a><span class="hidden sm:inline-flex"><span class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap "><span class="size-2 rounded-full bg-success"></span>Agent on</span></span><a href="#tutor" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground h-8 px-3 text-xs xl:hidden" ><svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>Tutor</a></header>
+<main class="mx-auto w-full max-w-3xl p-4 lg:p-8">
+<div class="mb-6 flex flex-wrap items-end gap-3"><div class="min-w-0 flex-1"><h1 class="text-2xl font-semibold tracking-tight">Profile</h1><p class="mt-1 text-sm text-muted-foreground">Sam (demo) · stored in SQLite, no account needed</p></div><button type="button" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground h-8 px-3 text-xs" ><svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>New profile</button></div><form method="post" action="/profile" class="space-y-6"><div class="rounded-xl border bg-card text-card-foreground shadow-sm "><div class="p-5 space-y-4"><div><h2 class="text-base font-semibold">Goal</h2><p class="text-sm text-muted-foreground">Changing the goal creates a new path version. Completed steps carry over.</p></div><div class="flex flex-wrap items-center gap-3"><nav class="inline-flex h-9 items-center justify-center rounded-lg bg-muted p-1 text-muted-foreground "><a href="#" class="inline-flex items-center justify-center whitespace-nowrap rounded-md px-3 py-1 text-sm font-medium hover:text-foreground">Role</a><a href="#" class="inline-flex items-center justify-center whitespace-nowrap rounded-md px-3 py-1 text-sm font-medium hover:text-foreground">Project</a><a href="#" class="inline-flex items-center justify-center whitespace-nowrap rounded-md px-3 py-1 text-sm font-medium bg-background text-foreground shadow" aria-current="page">Stack</a></nav><div class="w-48"><select class="flex h-9 w-full items-center rounded-md border border-input bg-transparent pl-3 pr-8 text-sm shadow-sm " aria-label="Target stack"><option selected>Rust</option><option>Golang</option><option>C++</option><option>Kotlin</option></select></div><span class="text-xs text-muted-foreground">or type <span class="font-mono">/goal</span> in the Tutor</span></div></div></div><div class="rounded-xl border bg-card text-card-foreground shadow-sm "><div class="flex items-center justify-between p-5 pb-3"><div><h2 class="text-base font-semibold">Skills</h2><p class="text-sm text-muted-foreground">Level 3 or higher counts as known.</p></div><span class="text-xs text-muted-foreground">1 = heard of it · 5 = could teach it</span></div><div class="overflow-x-auto"><table class="min-w-[640px] text-left"><thead><tr class="border-b text-xs text-muted-foreground"><th class="px-4 py-2 font-medium">Skill</th><th class="px-2 py-2 font-medium">Level</th><th class="px-2 py-2 font-medium">Years</th><th class="px-2 py-2 font-medium">How I know it</th><th class="px-4 py-2"></th></tr></thead><tbody><tr class="border-b "><td class="px-4 py-3 align-top"><span class="text-sm font-medium">TypeScript</span></td><td class="px-2 py-3 align-top"><div role="radiogroup" aria-label="Level" class="inline-flex divide-x overflow-hidden rounded-md border shadow-sm"><label class="flex size-8 items-center justify-center text-sm hover:bg-accent"><input type="radio" class="sr-only" name="lvl-TypeScript" value="1">1</label><label class="flex size-8 items-center justify-center text-sm hover:bg-accent"><input type="radio" class="sr-only" name="lvl-TypeScript" value="2">2</label><label class="flex size-8 items-center justify-center text-sm hover:bg-accent"><input type="radio" class="sr-only" name="lvl-TypeScript" value="3">3</label><label class="flex size-8 items-center justify-center text-sm hover:bg-accent"><input type="radio" class="sr-only" name="lvl-TypeScript" value="4">4</label><label class="flex size-8 items-center justify-center text-sm bg-primary text-primary-foreground font-semibold"><input type="radio" class="sr-only" name="lvl-TypeScript" value="5" checked>5</label></div></td><td class="w-24 px-2 py-3 align-top"><input class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring  w-20" value="6" placeholder="" aria-label="Years with TypeScript" inputmode="numeric"></td><td class="px-2 py-3 align-top"><input class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring " value="Daily at work since 2019" placeholder="How I know it (optional)" aria-label="How I know TypeScript"></td><td class="px-4 py-3 text-right align-top"><button type="button" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring hover:bg-accent hover:text-accent-foreground h-8 px-3 text-xs" >Remove</button></td></tr><tr class="border-b "><td class="px-4 py-3 align-top"><span class="text-sm font-medium">JavaScript</span></td><td class="px-2 py-3 align-top"><div role="radiogroup" aria-label="Level" class="inline-flex divide-x overflow-hidden rounded-md border shadow-sm"><label class="flex size-8 items-center justify-center text-sm hover:bg-accent"><input type="radio" class="sr-only" name="lvl-JavaScript" value="1">1</label><label class="flex size-8 items-center justify-center text-sm hover:bg-accent"><input type="radio" class="sr-only" name="lvl-JavaScript" value="2">2</label><label class="flex size-8 items-center justify-center text-sm hover:bg-accent"><input type="radio" class="sr-only" name="lvl-JavaScript" value="3">3</label><label class="flex size-8 items-center justify-center text-sm hover:bg-accent"><input type="radio" class="sr-only" name="lvl-JavaScript" value="4">4</label><label class="flex size-8 items-center justify-center text-sm bg-primary text-primary-foreground font-semibold"><input type="radio" class="sr-only" name="lvl-JavaScript" value="5" checked>5</label></div></td><td class="w-24 px-2 py-3 align-top"><input class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring  w-20" value="8" placeholder="" aria-label="Years with JavaScript" inputmode="numeric"></td><td class="px-2 py-3 align-top"><input class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring " value="" placeholder="How I know it (optional)" aria-label="How I know JavaScript"></td><td class="px-4 py-3 text-right align-top"><button type="button" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring hover:bg-accent hover:text-accent-foreground h-8 px-3 text-xs" >Remove</button></td></tr><tr class="border-b "><td class="px-4 py-3 align-top"><span class="text-sm font-medium">React</span></td><td class="px-2 py-3 align-top"><div role="radiogroup" aria-label="Level" class="inline-flex divide-x overflow-hidden rounded-md border shadow-sm"><label class="flex size-8 items-center justify-center text-sm hover:bg-accent"><input type="radio" class="sr-only" name="lvl-React" value="1">1</label><label class="flex size-8 items-center justify-center text-sm hover:bg-accent"><input type="radio" class="sr-only" name="lvl-React" value="2">2</label><label class="flex size-8 items-center justify-center text-sm hover:bg-accent"><input type="radio" class="sr-only" name="lvl-React" value="3">3</label><label class="flex size-8 items-center justify-center text-sm bg-primary text-primary-foreground font-semibold"><input type="radio" class="sr-only" name="lvl-React" value="4" checked>4</label><label class="flex size-8 items-center justify-center text-sm hover:bg-accent"><input type="radio" class="sr-only" name="lvl-React" value="5">5</label></div></td><td class="w-24 px-2 py-3 align-top"><input class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring  w-20" value="5" placeholder="" aria-label="Years with React" inputmode="numeric"></td><td class="px-2 py-3 align-top"><input class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring " value="Hooks, state, a design system" placeholder="How I know it (optional)" aria-label="How I know React"></td><td class="px-4 py-3 text-right align-top"><button type="button" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring hover:bg-accent hover:text-accent-foreground h-8 px-3 text-xs" >Remove</button></td></tr><tr class="border-b "><td class="px-4 py-3 align-top"><span class="text-sm font-medium">Node.js</span></td><td class="px-2 py-3 align-top"><div role="radiogroup" aria-label="Level" class="inline-flex divide-x overflow-hidden rounded-md border shadow-sm"><label class="flex size-8 items-center justify-center text-sm hover:bg-accent"><input type="radio" class="sr-only" name="lvl-Node.js" value="1">1</label><label class="flex size-8 items-center justify-center text-sm hover:bg-accent"><input type="radio" class="sr-only" name="lvl-Node.js" value="2">2</label><label class="flex size-8 items-center justify-center text-sm hover:bg-accent"><input type="radio" class="sr-only" name="lvl-Node.js" value="3">3</label><label class="flex size-8 items-center justify-center text-sm bg-primary text-primary-foreground font-semibold"><input type="radio" class="sr-only" name="lvl-Node.js" value="4" checked>4</label><label class="flex size-8 items-center justify-center text-sm hover:bg-accent"><input type="radio" class="sr-only" name="lvl-Node.js" value="5">5</label></div></td><td class="w-24 px-2 py-3 align-top"><input class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring border-destructive focus-visible:ring-destructive w-20" value="60" placeholder="" aria-label="Years with Node.js" inputmode="numeric" aria-invalid="true"><p class="mt-1 text-xs text-destructive">Years must be 0 to 50.</p></td><td class="px-2 py-3 align-top"><input class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring " value="Express APIs" placeholder="How I know it (optional)" aria-label="How I know Node.js"></td><td class="px-4 py-3 text-right align-top"><button type="button" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring hover:bg-accent hover:text-accent-foreground h-8 px-3 text-xs" >Remove</button></td></tr><tr class="border-b "><td class="px-4 py-3 align-top"><span class="text-sm font-medium">SQL</span></td><td class="px-2 py-3 align-top"><div role="radiogroup" aria-label="Level" class="inline-flex divide-x overflow-hidden rounded-md border shadow-sm"><label class="flex size-8 items-center justify-center text-sm hover:bg-accent"><input type="radio" class="sr-only" name="lvl-SQL" value="1">1</label><label class="flex size-8 items-center justify-center text-sm hover:bg-accent"><input type="radio" class="sr-only" name="lvl-SQL" value="2">2</label><label class="flex size-8 items-center justify-center text-sm bg-primary text-primary-foreground font-semibold"><input type="radio" class="sr-only" name="lvl-SQL" value="3" checked>3</label><label class="flex size-8 items-center justify-center text-sm hover:bg-accent"><input type="radio" class="sr-only" name="lvl-SQL" value="4">4</label><label class="flex size-8 items-center justify-center text-sm hover:bg-accent"><input type="radio" class="sr-only" name="lvl-SQL" value="5">5</label></div></td><td class="w-24 px-2 py-3 align-top"><input class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring  w-20" value="4" placeholder="" aria-label="Years with SQL" inputmode="numeric"></td><td class="px-2 py-3 align-top"><input class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring " value="Postgres via Prisma" placeholder="How I know it (optional)" aria-label="How I know SQL"></td><td class="px-4 py-3 text-right align-top"><button type="button" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring hover:bg-accent hover:text-accent-foreground h-8 px-3 text-xs" >Remove</button></td></tr><tr class="border-b bg-primary/5"><td class="px-4 py-3 align-top"><span class="text-sm font-medium">Docker</span> <span class="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-semibold whitespace-nowrap border-primary/30 bg-primary/10 text-primary ">proposed by Tutor</span></td><td class="px-2 py-3 align-top"><div role="radiogroup" aria-label="Level" class="inline-flex divide-x overflow-hidden rounded-md border shadow-sm"><label class="flex size-8 items-center justify-center text-sm hover:bg-accent"><input type="radio" class="sr-only" name="lvl-Docker" value="1">1</label><label class="flex size-8 items-center justify-center text-sm hover:bg-accent"><input type="radio" class="sr-only" name="lvl-Docker" value="2">2</label><label class="flex size-8 items-center justify-center text-sm bg-primary text-primary-foreground font-semibold"><input type="radio" class="sr-only" name="lvl-Docker" value="3" checked>3</label><label class="flex size-8 items-center justify-center text-sm hover:bg-accent"><input type="radio" class="sr-only" name="lvl-Docker" value="4">4</label><label class="flex size-8 items-center justify-center text-sm hover:bg-accent"><input type="radio" class="sr-only" name="lvl-Docker" value="5">5</label></div></td><td class="w-24 px-2 py-3 align-top"><input class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring  w-20" value="2" placeholder="" aria-label="Years with Docker" inputmode="numeric"></td><td class="px-2 py-3 align-top"><input class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring " value="docker compose for local Postgres" placeholder="How I know it (optional)" aria-label="How I know Docker"></td><td class="px-4 py-3 text-right align-top"><button type="button" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring hover:bg-accent hover:text-accent-foreground h-8 px-3 text-xs" >Remove</button></td></tr></tbody></table></div><div class="flex flex-wrap items-center gap-2 p-5 pt-4"><div class="w-56"><select class="flex h-9 w-full items-center rounded-md border border-input bg-transparent pl-3 pr-8 text-sm shadow-sm " aria-label="Skill from the graph"><option>Docker</option><option>GraphQL</option><option>Golang</option><option>C++</option></select></div><button type="button" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground h-9 px-4 py-2" ><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>Add skill</button><span class="ml-auto"></span><button type="submit" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring bg-primary text-primary-foreground shadow hover:bg-primary/90 h-9 px-4 py-2" >Save profile</button></div></div></form><div class="mt-6"><div class="rounded-xl border bg-card text-card-foreground shadow-sm "><div class="p-5 space-y-3"><div class="flex items-start gap-3"><div class="flex-1"><h2 class="text-base font-semibold">Paste evidence</h2><p class="text-sm text-muted-foreground">A package.json, a CV line or some code. The Tutor proposes skills; nothing is saved until you accept.</p></div><span class="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-foreground ">works offline: graph matcher</span></div><textarea rows="6" class="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring font-mono text-xs" placeholder="" >{
+  &quot;name&quot;: &quot;billing-dashboard&quot;,
+  &quot;scripts&quot;: { &quot;db&quot;: &quot;docker compose up -d postgres&quot; },
+  &quot;dependencies&quot;: {
+    &quot;@apollo/server&quot;: &quot;^4.10.0&quot;,
+    &quot;@prisma/client&quot;: &quot;^5.14.0&quot;,
+    &quot;express&quot;: &quot;^4.19.2&quot;,
+    &quot;react&quot;: &quot;^18.3.1&quot;,
+    &quot;zod&quot;: &quot;^3.23.8&quot;
+  },
+  &quot;devDependencies&quot;: {
+    &quot;jest&quot;: &quot;^29.7.0&quot;,
+    &quot;typescript&quot;: &quot;^5.4.5&quot;
+  }
+}</textarea><div class="flex flex-wrap items-center gap-2"><button type="button" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring bg-secondary text-secondary-foreground shadow-sm hover:bg-secondary/80 h-9 px-4 py-2" ><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>Read with the Tutor</button><span class="text-xs text-muted-foreground">Sends it to the Tutor thread with this text as context.</span></div></div></div></div>
+</main>
+</div>
+<aside id="tutor" aria-label="Tutor" class="flex flex-col border-t bg-background lg:col-start-2 xl:col-start-3 xl:row-start-1 xl:sticky xl:top-0 xl:h-[calc(100vh_-_var(--mockbar))] xl:border-l xl:border-t-0"><div class="flex h-14 shrink-0 items-center gap-2 border-b px-4"><svg class="size-4 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><div class="min-w-0"><h2 class="text-sm font-semibold leading-tight">Tutor</h2><p class="truncate text-[11px] text-muted-foreground">Thread on path v2 · reading evidence</p></div><span class="ml-auto"><span class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap "><span class="size-2 rounded-full bg-success"></span>Agent on</span></span><button type="button" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring hover:bg-accent hover:text-accent-foreground size-8" aria-label="Thread history" title="Thread history"><svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M11 18H8a2 2 0 0 1-2-2V9"/></svg></button></div><ol class="scroll-area flex-1 space-y-5 overflow-y-auto p-4" id="thread"><li><div class="flex flex-col items-end gap-1"><div class="mb-1 flex justify-end"><span class="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md border border-primary/30 bg-primary/10 px-2 py-0.5 text-xs"><svg class="size-3 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg><span class="whitespace-nowrap text-muted-foreground">Evidence</span><span class="truncate font-medium">package.json</span><span class="ctx-nid hidden font-mono text-[11px] text-muted-foreground sm:inline">16 lines</span></span></div><div class="max-w-[88%] rounded-lg bg-muted px-3 py-2 text-sm ">Here is my package.json from work. What should my profile say?<pre class="code mt-2 max-h-24 overflow-hidden text-[11px]">{
+  &quot;name&quot;: &quot;billing-dashboard&quot;,
+  &quot;scripts&quot;: { &quot;db&quot;: &quot;docker compose up -d postgres&quot; },
+  &quot;dependencies&quot;: {
+    &quot;@apollo/server&quot;: &quot;^4.10.0&quot;,
+    &quot;@prisma/client&quot;: &quot;^5.14.0&quot;,
+    &quot;express&quot;: &quot;^4.19.2&quot;,
+    &quot;react&quot;: &quot;^18.3.1&quot;,
+    &quot;zod&quot;: &quot;^3.23.8&quot;
+  },
+  &quot;devDependencies&quot;: {
+    &quot;jest&quot;: &quot;^29.7.0&quot;,
+    &quot;typescript&quot;: &quot;^5.4.5&quot;
+  }
+}</pre></div><div class="flex items-center gap-1"><span class="text-[11px] text-muted-foreground">You · 13:40</span></div></div></li><li><div class="flex flex-col gap-2" aria-live="off"><div class="flex items-center gap-2"><span class="relative flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary text-primary-foreground text-xs font-semibold">T</span><span class="text-xs font-semibold">Tutor</span><span class="inline-flex items-center gap-1 rounded-sm border px-1.5 font-mono text-[11px] leading-[18px] font-semibold border-primary/40 text-primary"><span class="font-normal text-muted-foreground">source:</span>agent</span><span class="ml-auto text-[11px] text-muted-foreground">13:40</span></div><details class="group rounded-md border bg-muted/40 font-mono text-[11px] leading-[18px]"><summary class="flex items-center gap-1.5 px-2 py-1 text-muted-foreground hover:text-foreground"><svg class="size-3 chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg><svg class="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg><span class="whitespace-nowrap text-foreground">agent used 4 tools:</span><span class="truncate">read_evidence, read_profile, graph_lookup, dry_run</span><span class="ml-auto whitespace-nowrap pl-2 text-muted-foreground tabular-nums">3.1 s</span></summary><ul class="border-t px-2 py-1"><li class="flex flex-wrap items-center gap-x-1.5 py-0.5"><svg class="size-3 text-success" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="text-foreground">read_evidence</span><span class="break-words text-muted-foreground">(package.json)</span><span class="min-w-0 break-words text-muted-foreground">7 packages, 1 script</span><span class="ml-auto shrink-0 text-muted-foreground tabular-nums">4 ms</span></li><li class="flex flex-wrap items-center gap-x-1.5 py-0.5"><svg class="size-3 text-success" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="text-foreground">read_profile</span><span class="break-words text-muted-foreground">()</span><span class="min-w-0 break-words text-muted-foreground">5 skills</span><span class="ml-auto shrink-0 text-muted-foreground tabular-nums">5 ms</span></li><li class="flex flex-wrap items-center gap-x-1.5 py-0.5"><svg class="size-3 text-success" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="text-foreground">graph_lookup</span><span class="break-words text-muted-foreground">(docker, graphql, jest, prisma, zod)</span><span class="min-w-0 break-words text-muted-foreground">3 matched, 2 unknown</span><span class="ml-auto shrink-0 text-muted-foreground tabular-nums">6 ms</span></li><li class="flex flex-wrap items-center gap-x-1.5 py-0.5"><svg class="size-3 text-success" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="text-foreground">dry_run</span><span class="break-words text-muted-foreground">(profile edit)</span><span class="min-w-0 break-words text-muted-foreground">path v2 unchanged</span><span class="ml-auto shrink-0 text-muted-foreground tabular-nums">11 ms</span></li></ul></details><div class="prose-chat text-sm leading-relaxed"><p>Your dependencies show two skills that are not on your profile and one that looks stronger than you rated it. React and TypeScript are already there. None of these change your Rust path; your head start stays 6 of 17.</p></div><div class="flex flex-wrap items-center gap-1"><span class="text-[11px] text-muted-foreground">Cites</span><a href="#" class="inline-flex items-center gap-1 whitespace-nowrap rounded-sm border border-dashed px-1.5 font-mono text-[11px] leading-[18px] text-muted-foreground hover:bg-accent hover:text-foreground">devops.docker</a><a href="#" class="inline-flex items-center gap-1 whitespace-nowrap rounded-sm border border-dashed px-1.5 font-mono text-[11px] leading-[18px] text-muted-foreground hover:bg-accent hover:text-foreground">api.graphql</a><a href="#" class="inline-flex items-center gap-1 whitespace-nowrap rounded-sm border border-dashed px-1.5 font-mono text-[11px] leading-[18px] text-muted-foreground hover:bg-accent hover:text-foreground">testing.unit</a></div></div></li><li><div class="rounded-lg border bg-card shadow-sm border-primary/50" role="group" aria-label="Proposal: Update your profile skills"><div class="flex items-center gap-2 border-b px-3 py-2"><svg class="size-3.5 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="6" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/><path d="M6 9v6"/></svg><span class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Proposal · profile</span><span class="ml-auto"><span class="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-semibold whitespace-nowrap border-transparent bg-warning-muted text-warning ">Pending</span></span></div><div class="space-y-2 px-3 py-2"><p class="text-sm font-medium">Update your profile skills</p><ul class="space-y-0.5"><li class="flex items-baseline gap-2 rounded-sm px-2 py-1 text-xs bg-success-muted"><span class="w-3 shrink-0 font-mono font-bold text-success">+</span><span class="min-w-0"><strong>Docker</strong> · level 3 · from <code class="ic">docker compose</code> script</span><span class="ml-auto shrink-0 pl-2 text-[11px] text-muted-foreground">devops.docker</span></li><li class="flex items-baseline gap-2 rounded-sm px-2 py-1 text-xs bg-success-muted"><span class="w-3 shrink-0 font-mono font-bold text-success">+</span><span class="min-w-0"><strong>GraphQL</strong> · level 3 · from <code class="ic">@apollo/server</code></span><span class="ml-auto shrink-0 pl-2 text-[11px] text-muted-foreground">api.graphql</span></li><li class="flex items-baseline gap-2 rounded-sm px-2 py-1 text-xs bg-warning-muted"><span class="w-3 shrink-0 font-mono font-bold text-warning">~</span><span class="min-w-0"><strong>Unit testing</strong> · level 3 to 4 · from <code class="ic">jest</code></span><span class="ml-auto shrink-0 pl-2 text-[11px] text-muted-foreground">testing.unit</span></li><li class="flex items-baseline gap-2 rounded-sm px-2 py-1 text-xs bg-success-muted"><span class="w-3 shrink-0 font-mono font-bold text-success">+</span><span class="min-w-0"><strong>Prisma</strong> · <span class="text-warning">Not in the skill graph.</span> Accepting adds it as your own skill without graph links.</span><span class="ml-auto shrink-0 pl-2 text-[11px] text-muted-foreground">unchecked</span></li></ul><div class="space-y-1 text-xs"><label class="flex items-center gap-2"><input type="checkbox" checked> Docker</label><label class="flex items-center gap-2"><input type="checkbox" checked> GraphQL</label><label class="flex items-center gap-2"><input type="checkbox" checked> Unit testing level 4</label><label class="flex items-center gap-2"><input type="checkbox"> Prisma (own skill)</label></div><p class="text-[11px] text-muted-foreground">Preview computed by the graph: path v2 stays, head start stays 6 of 17. zod was ignored: no graph node and too small to count as a skill.</p></div><div class="flex flex-wrap items-center gap-2 border-t px-3 py-2"><form method="post" action="/proposals/42/accept" class="contents"><button type="submit" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring bg-primary text-primary-foreground shadow hover:bg-primary/90 h-8 px-3 text-xs" ><svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Accept 3 selected</button></form><form method="post" action="/proposals/42/reject" class="contents"><button type="submit" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground h-8 px-3 text-xs" >Reject</button></form><span class="ml-auto text-[11px] text-muted-foreground">Nothing changes until you accept.</span></div></div></li></ol><form method="post" action="/chat" class="space-y-2 border-t bg-background p-3"><input type="hidden" name="context" value="step:4"><div class="flex items-center gap-2"><span class="whitespace-nowrap text-[11px] text-muted-foreground">Asking about</span><span class="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md border border-primary/30 bg-primary/10 px-2 py-0.5 text-xs"><svg class="size-3 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg><span class="whitespace-nowrap text-muted-foreground">Evidence</span><span class="truncate font-medium">package.json</span><span class="ctx-nid hidden font-mono text-[11px] text-muted-foreground sm:inline">16 lines</span></span></div><div class="rounded-lg border border-input bg-background shadow-sm focus-within:ring-1"><textarea rows="2" name="text" class="block w-full resize-none bg-transparent px-3 py-2 text-sm outline-none" placeholder="Ask about this step, or type / for commands" aria-label="Message the Tutor"></textarea><div class="flex items-center gap-1 px-2 pb-2"><button type="button" class="rounded px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground">/explain</button><button type="button" class="rounded px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground">/quiz</button><button type="button" class="rounded px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground">/skip</button><button type="button" class="rounded px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground">/goal</button><span class="ml-auto"></span><button type="button" class="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring bg-primary text-primary-foreground shadow hover:bg-primary/90 size-8" aria-label="Send" type="submit"><svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></div></div></form></aside>
+</div>
+
+<script>/* optional: start threads scrolled to the latest message (htmx does this in the app) */
+document.querySelectorAll("#thread").forEach(function(t){t.scrollTop=t.scrollHeight});</script>
+</body>
+</html>

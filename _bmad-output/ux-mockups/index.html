@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>skillpath UI mockups</title>
+<style>
+/* skillpath mockup styles. Tokens: see ../DESIGN.md. Behaviour: see ../EXPERIENCE.md (wins on conflict).
+   Theme: follows the OS. Mockup-only: #light / #dark URL fragment forces a theme (pure CSS, no JS). */
+:root { color-scheme: light dark; 
+  --bg: #FAF8F5; --surface: #FFFFFF; --surface-2: #F2EEE9; --border: #E4DED6;
+  --ink: #1C1917; --ink-2: #5C554D; --ink-3: #8A8279;
+  --accent: #B4441B; --accent-ink: #FFFFFF; --accent-soft: #FBE9E1;
+  --focus: #2457C5;
+  --transfers: #23704A; --transfers-soft: #E3F3EA;
+  --false: #8A5A00; --false-soft: #FCF1D6;
+  --new: #2457C5; --new-soft: #E4ECFB;
+  --ok: #23704A; --ok-soft: #E3F3EA;
+  --warn: #8A5A00; --warn-soft: #FCF1D6;
+  --bad: #B42318; --bad-soft: #FDE7E5;
+  --code-bg: #F2EEE9;
+ }
+@media (prefers-color-scheme: dark) { :root { 
+  --bg: #141210; --surface: #1E1B18; --surface-2: #28241F; --border: #3A342D;
+  --ink: #EDE7E1; --ink-2: #B5ADA4; --ink-3: #8A8279;
+  --accent: #F08A5D; --accent-ink: #1C1917; --accent-soft: #3A2419;
+  --focus: #8AB4FF;
+  --transfers: #6FCF97; --transfers-soft: #17301F;
+  --false: #E3B341; --false-soft: #33290F;
+  --new: #8AB4FF; --new-soft: #1A2740;
+  --ok: #6FCF97; --ok-soft: #17301F;
+  --warn: #E3B341; --warn-soft: #33290F;
+  --bad: #F97066; --bad-soft: #3D1A17;
+  --code-bg: #28241F;
+ } }
+:root:has(#dark:target) { color-scheme: dark; 
+  --bg: #141210; --surface: #1E1B18; --surface-2: #28241F; --border: #3A342D;
+  --ink: #EDE7E1; --ink-2: #B5ADA4; --ink-3: #8A8279;
+  --accent: #F08A5D; --accent-ink: #1C1917; --accent-soft: #3A2419;
+  --focus: #8AB4FF;
+  --transfers: #6FCF97; --transfers-soft: #17301F;
+  --false: #E3B341; --false-soft: #33290F;
+  --new: #8AB4FF; --new-soft: #1A2740;
+  --ok: #6FCF97; --ok-soft: #17301F;
+  --warn: #E3B341; --warn-soft: #33290F;
+  --bad: #F97066; --bad-soft: #3D1A17;
+  --code-bg: #28241F;
+ }
+:root:has(#light:target) { color-scheme: light; 
+  --bg: #FAF8F5; --surface: #FFFFFF; --surface-2: #F2EEE9; --border: #E4DED6;
+  --ink: #1C1917; --ink-2: #5C554D; --ink-3: #8A8279;
+  --accent: #B4441B; --accent-ink: #FFFFFF; --accent-soft: #FBE9E1;
+  --focus: #2457C5;
+  --transfers: #23704A; --transfers-soft: #E3F3EA;
+  --false: #8A5A00; --false-soft: #FCF1D6;
+  --new: #2457C5; --new-soft: #E4ECFB;
+  --ok: #23704A; --ok-soft: #E3F3EA;
+  --warn: #8A5A00; --warn-soft: #FCF1D6;
+  --bad: #B42318; --bad-soft: #FDE7E5;
+  --code-bg: #F2EEE9;
+ }
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+code, pre, .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; font-size: .875em; }
+code { background: var(--code-bg); padding: .1em .35em; border-radius: 4px; }
+pre { background: var(--code-bg); padding: 12px; border-radius: 8px; overflow-x: auto; margin: 8px 0; line-height: 1.45; }
+pre code { background: none; padding: 0; }
+a { color: var(--accent); text-underline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+h1 { font-size: 1.5rem; line-height: 1.25; margin: 0 0 4px; letter-spacing: -.01em; }
+h2 { font-size: 1.125rem; line-height: 1.3; margin: 0 0 8px; }
+h3 { font-size: 1rem; margin: 0 0 4px; }
+p { margin: 0 0 8px; }
+.muted { color: var(--ink-2); }
+.small { font-size: .875rem; }
+.tiny { font-size: .75rem; }
+.stack > * + * { margin-top: 16px; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.spread { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* mockup-only chrome: drop when porting */
+.theme-anchor { position: absolute; top: 0; }
+.mock-bar { font-size: .75rem; background: var(--surface-2); color: var(--ink-2); border-bottom: 1px dashed var(--border);
+  padding: 6px 16px; display: flex; gap: 12px; flex-wrap: wrap; }
+.mock-label { max-width: 34rem; margin: 32px auto 8px; padding: 0 16px; font-size: .75rem; text-transform: uppercase;
+  letter-spacing: .06em; color: var(--ink-3); border-top: 1px dashed var(--border); padding-top: 16px; }
+
+/* app shell (base.html) */
+.topbar { position: sticky; top: 0; z-index: 2; background: var(--bg); border-bottom: 1px solid var(--border); }
+.topbar-in { max-width: 34rem; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.brand { font-weight: 700; letter-spacing: -.02em; color: var(--ink); text-decoration: none; font-size: 1.0625rem; }
+.brand span { color: var(--accent); }
+.who { font-size: .8125rem; color: var(--ink-2); }
+main { max-width: 34rem; margin: 0 auto; padding: 16px 16px 96px; }
+.tabs { position: fixed; bottom: 0; left: 0; right: 0; background: var(--surface); border-top: 1px solid var(--border);
+  padding-bottom: env(safe-area-inset-bottom); z-index: 3; }
+.tabs ul { list-style: none; margin: 0 auto; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); max-width: 34rem; }
+.tabs a { display: flex; align-items: center; justify-content: center; min-height: 52px; font-size: .8125rem; font-weight: 600;
+  color: var(--ink-2); text-decoration: none; border-top: 3px solid transparent; }
+.tabs a[aria-current="page"] { color: var(--accent); border-top-color: var(--accent); }
+@media (min-width: 48rem) {
+  .tabs { position: static; border-top: 0; border-bottom: 1px solid var(--border); background: var(--bg); }
+  main { padding-bottom: 48px; }
+}
+
+/* agent status chip (header) */
+.agent-chip { display: inline-flex; align-items: center; gap: 6px; font-size: .75rem; font-weight: 600; padding: 3px 8px;
+  border-radius: 999px; border: 1px solid var(--border); color: var(--ink-2); white-space: nowrap; }
+.agent-chip .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-3); }
+.agent-chip.on .dot { background: var(--ok); }
+.agent-chip.down { border-color: var(--warn); color: var(--warn); }
+.agent-chip.down .dot { background: var(--warn); }
+
+/* banners */
+.banner { border: 1px solid; border-left-width: 4px; border-radius: 8px; padding: 10px 12px; font-size: .9375rem; }
+.banner strong { display: block; }
+.banner.warn { background: var(--warn-soft); border-color: var(--warn); }
+.banner.info { background: var(--surface-2); border-color: var(--border); border-left-color: var(--ink-3); }
+.banner.bad { background: var(--bad-soft); border-color: var(--bad); }
+.banner.ok { background: var(--ok-soft); border-color: var(--ok); }
+
+/* card */
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+.card.hero { border-color: var(--accent); box-shadow: 0 1px 0 var(--accent); }
+.eyebrow { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-3); margin-bottom: 4px; }
+
+/* gap kind tag: colour + text, never colour alone */
+.kind { display: inline-block; font-size: .75rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; border: 1px solid; white-space: nowrap; }
+.kind.transfers { color: var(--transfers); background: var(--transfers-soft); border-color: var(--transfers); }
+.kind.false { color: var(--false); background: var(--false-soft); border-color: var(--false); }
+.kind.new { color: var(--new); background: var(--new-soft); border-color: var(--new); }
+
+/* source badge: graph | agent | cache */
+.src { display: inline-flex; align-items: center; gap: 4px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .6875rem;
+  font-weight: 600; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--border); color: var(--ink-2); background: var(--surface); text-transform: lowercase; }
+.src::before { content: "source:"; color: var(--ink-3); font-weight: 400; }
+.src.agent { border-color: var(--accent); color: var(--accent); }
+.src.cache { border-style: dashed; }
+.stale { font-size: .6875rem; font-weight: 600; color: var(--warn); }
+
+/* note blocks inside a step */
+.note { border-left: 3px solid var(--border); padding: 4px 0 4px 12px; margin: 12px 0; }
+.note .label { font-size: .75rem; font-weight: 700; color: var(--ink-3); text-transform: uppercase; letter-spacing: .05em; }
+.note.diff { border-left-color: var(--accent); }
+.note.agent { border-left-color: var(--accent); background: var(--accent-soft); padding: 8px 12px; border-radius: 0 8px 8px 0; }
+.note.cached { border-left-style: dashed; background: var(--surface-2); padding: 8px 12px; border-radius: 0 8px 8px 0; }
+
+/* buttons */
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border-radius: 10px;
+  font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; border: 1px solid var(--border); background: var(--surface); color: var(--ink); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn.block { width: 100%; }
+.btn.small { min-height: 36px; padding: 0 12px; font-size: .875rem; }
+.btn.ghost { background: transparent; border-color: transparent; color: var(--accent); }
+.btn.danger { color: var(--bad); }
+form.inline { display: inline; }
+
+/* progress */
+.bar { height: 8px; background: var(--surface-2); border-radius: 999px; overflow: hidden; border: 1px solid var(--border); }
+.bar > span { display: block; height: 100%; background: var(--accent); }
+.headstart { display: flex; align-items: baseline; gap: 8px; }
+.headstart .big { font-size: 2rem; font-weight: 800; letter-spacing: -.03em; line-height: 1; }
+
+/* step list (path) */
+.steps { list-style: none; margin: 0; padding: 0; }
+.steps > li { display: grid; grid-template-columns: 32px 1fr; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.steps .n { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: .8125rem; font-weight: 700;
+  border: 2px solid var(--border); color: var(--ink-2); }
+.steps .done .n { background: var(--ok); border-color: var(--ok); color: var(--surface); }
+.steps .next .n { border-color: var(--accent); color: var(--accent); }
+.steps .skipped .n { border-style: dashed; }
+.steps .skipped h3 { color: var(--ink-2); }
+.steps .state { font-size: .75rem; font-weight: 700; color: var(--ink-3); }
+.steps .done .state { color: var(--ok); }
+.steps .next .state { color: var(--accent); }
+details.step summary { cursor: pointer; list-style: none; }
+details.step summary::-webkit-details-marker { display: none; }
+details.step summary .more { font-size: .8125rem; color: var(--accent); }
+details.step[open] summary .more { display: none; }
+
+/* version diff */
+.diff-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--surface); }
+.diff-list li { display: grid; grid-template-columns: 28px 1fr; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.diff-list li:last-child { border-bottom: 0; }
+.diff-list .sign { font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 700; text-align: center; }
+.diff-list .kept .sign { color: var(--ink-3); }
+.diff-list .ins { background: var(--ok-soft); }
+.diff-list .ins .sign { color: var(--ok); }
+.diff-list .drop { background: var(--bad-soft); }
+.diff-list .drop .sign { color: var(--bad); }
+.diff-list .drop .t { text-decoration: line-through; color: var(--ink-2); }
+.legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: .8125rem; color: var(--ink-2); }
+
+/* forms */
+label.f { display: block; font-weight: 600; font-size: .875rem; margin-bottom: 4px; }
+input[type=text], input[type=number], select, textarea { width: 100%; min-height: 44px; padding: 8px 12px; font: inherit;
+  color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+textarea { min-height: 96px; resize: vertical; }
+.err input, .err select { border-color: var(--bad); }
+.err-msg { color: var(--bad); font-size: .8125rem; font-weight: 600; margin-top: 4px; }
+fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+legend { font-weight: 600; font-size: .875rem; margin-bottom: 4px; padding: 0; }
+.seg { display: flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.seg label { flex: 1; position: relative; }
+.seg input { position: absolute; opacity: 0; }
+.seg span { display: flex; align-items: center; justify-content: center; min-height: 44px; font-weight: 600; font-size: .9375rem;
+  border-right: 1px solid var(--border); background: var(--surface); cursor: pointer; }
+.seg label:last-child span { border-right: 0; }
+.seg input:checked + span { background: var(--accent); color: var(--accent-ink); }
+.seg input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: -3px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+/* skill row (profile) */
+.skill { border: 1px solid var(--border); border-radius: 12px; padding: 12px; background: var(--surface); }
+.skill + .skill { margin-top: 12px; }
+
+/* gap list */
+.gaps { list-style: none; margin: 0; padding: 0; }
+.gaps li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.gaps .meta { font-size: .75rem; color: var(--ink-3); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font-size: .8125rem; padding: 3px 10px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); }
+
+/* multiple choice */
+.choices { display: grid; gap: 8px; }
+.choice { display: grid; grid-template-columns: 24px 1fr; gap: 10px; align-items: start; padding: 12px; min-height: 52px;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--surface); cursor: pointer; }
+.choice input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--accent); }
+.choice:has(input:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.choice.right { border-color: var(--ok); background: var(--ok-soft); }
+.choice.wrong { border-color: var(--bad); background: var(--bad-soft); }
+.verdict { font-weight: 800; font-size: 1.125rem; }
+.verdict.ok { color: var(--ok); }
+.verdict.bad { color: var(--bad); }
+.verdict.pending { color: var(--warn); }
+
+.wrap { max-width: 72rem; margin: 0 auto; padding: 24px 16px 64px; }
+.list { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); }
+.list h2 a { color: var(--ink); }
+.gallery { display: grid; gap: 24px; grid-template-columns: repeat(auto-fill, 390px); justify-content: center; }
+figure { margin: 0; }
+iframe { width: 390px; height: 780px; border: 1px solid var(--border); border-radius: 16px; background: var(--bg); }
+</style>
+</head>
+<body>
+<span id="light" class="theme-anchor"></span><span id="dark" class="theme-anchor"></span>
+<div class="wrap stack">
+  <header>
+    <div class="brand" style="font-size:1.5rem">skill<span>path</span></div>
+    <h1>UI mockups</h1>
+    <p class="muted">Mobile-first, server-rendered screens for the demo persona: Sam, a TypeScript developer whose goal is Stack: Rust.
+    Plain HTML and one inline style block per page, no JavaScript. Every page follows the OS theme; add <code>#light</code> or <code>#dark</code> to the URL to force one.
+    Notes: <a href="ux-quick-skillpath.md">design notes</a>, <a href="DESIGN.md">DESIGN.md</a> (tokens, components), <a href="EXPERIENCE.md">EXPERIENCE.md</a> (behaviour, states, copy; wins on conflict).</p>
+  </header>
+  <ol class="list"><li class="card">
+  <div class="spread"><h2><a href="mockups/01-home.html">Home / next step</a></h2><code class="tiny">/</code></div>
+  <p class="small muted">Head start count, progress, next step card with known anchor, difference and agent note. Also: no goal yet, all done.</p>
+  <p class="small"><a href="mockups/01-home.html#light">light</a> - <a href="mockups/01-home.html#dark">dark</a></p>
+</li>
+<li class="card">
+  <div class="spread"><h2><a href="mockups/02-profile.html">Profile</a></h2><code class="tiny">/profile</code></div>
+  <p class="small muted">Goal Role | Project | Stack, skills with level 1-5, years and an optional note. One row shows a validation error. Also: saved with goal change.</p>
+  <p class="small"><a href="mockups/02-profile.html#light">light</a> - <a href="mockups/02-profile.html#dark">dark</a></p>
+</li>
+<li class="card">
+  <div class="spread"><h2><a href="mockups/03-gaps.html">Gaps</a></h2><code class="tiny">/gaps</code></div>
+  <p class="small muted">Head start first, then gaps with Transfers / False friend / New tags, remove, add, and agent-suggested additions to accept or reject. Also: no gaps.</p>
+  <p class="small"><a href="mockups/03-gaps.html#light">light</a> - <a href="mockups/03-gaps.html#dark">dark</a></p>
+</li>
+<li class="card">
+  <div class="spread"><h2><a href="mockups/04-path.html">Path</a></h2><code class="tiny">/path</code></div>
+  <p class="small muted">Ordered steps: done, next, to do, skipped (you know this from TypeScript). Each step opens to anchor, difference and check.</p>
+  <p class="small"><a href="mockups/04-path.html#light">light</a> - <a href="mockups/04-path.html#dark">dark</a></p>
+</li>
+<li class="card">
+  <div class="spread"><h2><a href="mockups/05-path-versions.html">Path version diff</a></h2><code class="tiny">/path/versions</code></div>
+  <p class="small muted">v2 to v3 after a goal change: kept, inserted, dropped; progress carried over; agent change note. Also: graph-only note.</p>
+  <p class="small"><a href="mockups/05-path-versions.html#light">light</a> - <a href="mockups/05-path-versions.html#dark">dark</a></p>
+</li>
+<li class="card">
+  <div class="spread"><h2><a href="mockups/06-step-check.html">Step check and grading</a></h2><code class="tiny">/path/steps/:n/check</code></div>
+  <p class="small muted">Multiple-choice prediction plus optional explanation. Results: correct, wrong, and pending review with retry.</p>
+  <p class="small"><a href="mockups/06-step-check.html#light">light</a> - <a href="mockups/06-step-check.html#dark">dark</a></p>
+</li>
+<li class="card">
+  <div class="spread"><h2><a href="mockups/07-agent-states.html">Agent states</a></h2><code class="tiny">throughout</code></div>
+  <p class="small muted">Source badges graph / agent / cache, offline mode, agent offline banner with stale cache, timeout with no cache, bad JSON fallback.</p>
+  <p class="small"><a href="mockups/07-agent-states.html#light">light</a> - <a href="mockups/07-agent-states.html#dark">dark</a></p>
+</li></ol>
+  <h2>All screens at 390 px, light and dark</h2>
+  <div class="gallery"><figure><figcaption class="small"><strong>Home / next step</strong> <span class="muted">(light)</span></figcaption>
+<iframe src="mockups/01-home.html#light" title="Home / next step light" loading="lazy"></iframe></figure>
+<figure><figcaption class="small"><strong>Home / next step</strong> <span class="muted">(dark)</span></figcaption>
+<iframe src="mockups/01-home.html#dark" title="Home / next step dark" loading="lazy"></iframe></figure>
+<figure><figcaption class="small"><strong>Profile</strong> <span class="muted">(light)</span></figcaption>
+<iframe src="mockups/02-profile.html#light" title="Profile light" loading="lazy"></iframe></figure>
+<figure><figcaption class="small"><strong>Profile</strong> <span class="muted">(dark)</span></figcaption>
+<iframe src="mockups/02-profile.html#dark" title="Profile dark" loading="lazy"></iframe></figure>
+<figure><figcaption class="small"><strong>Gaps</strong> <span class="muted">(light)</span></figcaption>
+<iframe src="mockups/03-gaps.html#light" title="Gaps light" loading="lazy"></iframe></figure>
+<figure><figcaption class="small"><strong>Gaps</strong> <span class="muted">(dark)</span></figcaption>
+<iframe src="mockups/03-gaps.html#dark" title="Gaps dark" loading="lazy"></iframe></figure>
+<figure><figcaption class="small"><strong>Path</strong> <span class="muted">(light)</span></figcaption>
+<iframe src="mockups/04-path.html#light" title="Path light" loading="lazy"></iframe></figure>
+<figure><figcaption class="small"><strong>Path</strong> <span class="muted">(dark)</span></figcaption>
+<iframe src="mockups/04-path.html#dark" title="Path dark" loading="lazy"></iframe></figure>
+<figure><figcaption class="small"><strong>Path version diff</strong> <span class="muted">(light)</span></figcaption>
+<iframe src="mockups/05-path-versions.html#light" title="Path version diff light" loading="lazy"></iframe></figure>
+<figure><figcaption class="small"><strong>Path version diff</strong> <span class="muted">(dark)</span></figcaption>
+<iframe src="mockups/05-path-versions.html#dark" title="Path version diff dark" loading="lazy"></iframe></figure>
+<figure><figcaption class="small"><strong>Step check and grading</strong> <span class="muted">(light)</span></figcaption>
+<iframe src="mockups/06-step-check.html#light" title="Step check and grading light" loading="lazy"></iframe></figure>
+<figure><figcaption class="small"><strong>Step check and grading</strong> <span class="muted">(dark)</span></figcaption>
+<iframe src="mockups/06-step-check.html#dark" title="Step check and grading dark" loading="lazy"></iframe></figure>
+<figure><figcaption class="small"><strong>Agent states</strong> <span class="muted">(light)</span></figcaption>
+<iframe src="mockups/07-agent-states.html#light" title="Agent states light" loading="lazy"></iframe></figure>
+<figure><figcaption class="small"><strong>Agent states</strong> <span class="muted">(dark)</span></figcaption>
+<iframe src="mockups/07-agent-states.html#dark" title="Agent states dark" loading="lazy"></iframe></figure></div>
+</div>
+</body>
+</html>

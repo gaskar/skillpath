@@ -1,0 +1,1359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>A Differences Course: brainstorm keepsake, TypeScript to Rust in one night</title>
+<style>
+:root{
+  --bg:#f6f3ee; --bg2:#ece7df; --panel:#fffdf9; --ink:#1d1b18; --ink2:#5a554d; --line:#d6cfc3;
+  --rust:#b7410e; --rust-soft:#f3dccf; --ts:#2f6db3; --ts-soft:#dbe7f5;
+  --err:#c0262d; --warn:#a86a00; --note:#1f7a8c; --help:#2e7d32;
+  --t-ok:#2e7d32; --t-ok-soft:#dcefdc; --t-ff:#a86a00; --t-ff-soft:#f6e8c8; --t-new:#b7410e; --t-new-soft:#f6dccd;
+  --add:#e3f2e1; --add-ink:#1e6b24; --del:#f8e0e0; --del-ink:#a3262b;
+  --shadow:0 1px 0 rgba(0,0,0,.04),0 8px 24px -12px rgba(60,40,20,.25);
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme=light]){
+    --bg:#15130f; --bg2:#1d1a16; --panel:#1f1c18; --ink:#ece6dc; --ink2:#a69e92; --line:#3a352e;
+    --rust:#f0855a; --rust-soft:#3a2219; --ts:#7fb0ee; --ts-soft:#1b2a3d;
+    --err:#ff6b6b; --warn:#e8b14a; --note:#5cc6d6; --help:#7ccf7f;
+    --t-ok:#7ccf7f; --t-ok-soft:#1c2e1c; --t-ff:#e8b14a; --t-ff-soft:#33290f; --t-new:#f0855a; --t-new-soft:#3a2219;
+    --add:#17301a; --add-ink:#8fdc92; --del:#3a1a1b; --del-ink:#ff9a9a;
+    --shadow:0 1px 0 rgba(255,255,255,.03),0 10px 30px -14px rgba(0,0,0,.7);
+  }
+}
+:root[data-theme=dark]{
+  --bg:#15130f; --bg2:#1d1a16; --panel:#1f1c18; --ink:#ece6dc; --ink2:#a69e92; --line:#3a352e;
+  --rust:#f0855a; --rust-soft:#3a2219; --ts:#7fb0ee; --ts-soft:#1b2a3d;
+  --err:#ff6b6b; --warn:#e8b14a; --note:#5cc6d6; --help:#7ccf7f;
+  --t-ok:#7ccf7f; --t-ok-soft:#1c2e1c; --t-ff:#e8b14a; --t-ff-soft:#33290f; --t-new:#f0855a; --t-new-soft:#3a2219;
+  --add:#17301a; --add-ink:#8fdc92; --del:#3a1a1b; --del-ink:#ff9a9a;
+  --shadow:0 1px 0 rgba(255,255,255,.03),0 10px 30px -14px rgba(0,0,0,.7);
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--sans)}
+a{color:var(--ts)}
+code,.mono{font-family:var(--mono);font-size:.9em}
+.wrap{max-width:1080px;margin:0 auto;padding:0 18px}
+h1,h2,h3{line-height:1.15;margin:0}
+h2{font-family:var(--serif);font-weight:600;font-size:clamp(1.6rem,4.5vw,2.4rem);letter-spacing:-.01em}
+h3{font-size:1.02rem}
+p{margin:.5em 0}
+.muted{color:var(--ink2)}
+.small{font-size:.86rem}
+.tag{display:inline-block;font:600 .7rem/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;padding:.35em .55em;border-radius:4px;border:1px solid currentColor;white-space:nowrap}
+.t-ok{color:var(--t-ok);background:var(--t-ok-soft);border-color:transparent}
+.t-ff{color:var(--t-ff);background:var(--t-ff-soft);border-color:transparent}
+.t-new{color:var(--t-new);background:var(--t-new-soft);border-color:transparent}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow)}
+.grid{display:grid;gap:14px}
+@media(min-width:720px){.g2{grid-template-columns:1fr 1fr}.g3{grid-template-columns:repeat(3,1fr)}.g4{grid-template-columns:repeat(4,1fr)}}
+button{font:inherit;color:inherit;cursor:pointer}
+.btn{font:600 .82rem var(--mono);background:var(--bg2);border:1px solid var(--line);border-radius:6px;padding:.5em .8em}
+.btn:hover,.btn[aria-pressed=true]{border-color:var(--rust);color:var(--rust)}
+:focus-visible{outline:2px solid var(--rust);outline-offset:2px}
+
+/* top bar */
+.topbar{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.topbar .wrap{display:flex;align-items:center;gap:12px;height:46px}
+.topbar .crumb{font:600 .8rem var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
+.topbar .crumb b{color:var(--rust)}
+.prog{position:absolute;left:0;bottom:-1px;height:2px;background:var(--rust);width:0}
+
+/* hero */
+.hero{padding:42px 0 30px}
+.term{background:#0f0e0c;color:#d9d3c7;border-radius:10px;padding:16px 16px 18px;font:13px/1.6 var(--mono);overflow-x:auto;box-shadow:var(--shadow);border:1px solid #2b2723}
+.term .g{color:#7ccf7f;font-weight:700}.term .y{color:#e8b14a}.term .c{color:#5cc6d6}.term .r{color:#ff6b6b}.term .o{color:#f0855a}.term .d{color:#8a8377}
+.term .ln{display:block;white-space:pre;opacity:0}
+.term .ln.on{opacity:1;transition:opacity .15s}
+.title-block{margin:34px 0 8px}
+.kicker{font:600 .78rem var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--rust)}
+.h1{font-family:var(--serif);font-size:clamp(2.4rem,9vw,5.2rem);font-weight:600;letter-spacing:-.025em;line-height:.98;margin:.15em 0 .2em}
+.h1 .from{color:var(--ts)}.h1 .to{color:var(--rust)}
+.h1 .arrow{font-family:var(--mono);font-size:.55em;vertical-align:.18em;color:var(--ink2)}
+.lede{font-size:clamp(1.02rem,2.4vw,1.22rem);max-width:46em;color:var(--ink2)}
+.fm{margin-top:22px;font:13px/1.7 var(--mono);padding:14px 16px;overflow-x:auto}
+.fm .k{color:var(--note)}.fm .s{color:var(--help)}.fm .h{color:var(--rust);font-weight:700}
+
+/* toc as module list */
+.toc{margin:26px 0 0;padding:14px 16px;font:13px/1.9 var(--mono)}
+.toc ol{list-style:none;margin:0;padding:0;columns:1}
+@media(min-width:720px){.toc ol{columns:2}}
+.toc a{color:var(--ink);text-decoration:none}
+.toc a:hover{color:var(--rust)}
+.toc .kw{color:var(--note)}
+.toc .ln{color:var(--ink2);font-size:.85em}
+
+/* sections */
+section.tech{padding:56px 0 18px;border-top:1px dashed var(--line);scroll-margin-top:50px}
+.sec-head{display:grid;gap:6px;margin-bottom:22px}
+.loc{font:600 .8rem var(--mono);color:var(--note)}
+.loc .arr{color:var(--ink2)}
+.treat{font:italic 1rem var(--serif);color:var(--ink2)}
+.num{font:700 .78rem var(--mono);color:var(--ink2)}
+
+/* rustc diagnostic */
+.diag{font:13.5px/1.6 var(--mono);padding:16px;overflow-x:auto;white-space:pre}
+.diag .e{color:var(--err);font-weight:700}.diag .w{color:var(--warn);font-weight:700}.diag .n{color:var(--note);font-weight:700}.diag .h{color:var(--help);font-weight:700}.diag .b{font-weight:700}.diag .p{color:var(--ts);font-weight:700}
+.diag-wrap{white-space:pre-wrap}
+
+/* directions as flags */
+.flags{font:13.5px/1.75 var(--mono);padding:16px;overflow-x:auto}
+.flags .f{color:var(--note)}.flags .v{color:var(--help)}.flags .cm{color:var(--ink2)}
+
+/* first principles */
+.equation{font-family:var(--serif);font-size:clamp(1.4rem,5vw,2.3rem);text-align:center;padding:24px 10px}
+.equation .m{font-family:var(--mono);font-size:.62em;color:var(--ink2);display:block;margin-top:6px}
+.bins{display:grid;gap:12px}
+@media(min-width:820px){.bins{grid-template-columns:1fr 1.5fr 1fr}}
+.bin{padding:14px;border-radius:10px;border:1px solid var(--line);background:var(--panel)}
+.bin h3{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.ff-row{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;padding:7px 0;border-top:1px dotted var(--line);font:13px var(--mono)}
+.ff-row .ts{color:var(--ts);text-align:right}.ff-row .rs{color:var(--rust)}
+.ff-row .neq{font-weight:700;color:var(--t-ff)}
+.newlist{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
+.newlist li{font:600 13px var(--mono);padding:.35em .6em;border-radius:5px;background:var(--t-new-soft);color:var(--t-new)}
+.axioms{counter-reset:ax;list-style:none;padding:0;margin:18px 0 0;display:grid;gap:10px}
+@media(min-width:720px){.axioms{grid-template-columns:1fr 1fr}}
+.axioms li{counter-increment:ax;padding:12px 14px 12px 52px;position:relative;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+.axioms li::before{content:"ax." counter(ax);position:absolute;left:12px;top:13px;font:700 .72rem var(--mono);color:var(--rust)}
+
+/* diff */
+.diff{font:13.5px/1.55 var(--mono);border-radius:8px;overflow:hidden;border:1px solid var(--line);background:var(--panel)}
+.diff .hd{padding:6px 12px;background:var(--bg2);color:var(--ink2);font-size:12px;border-bottom:1px solid var(--line)}
+.diff .l{display:block;padding:2px 12px 2px 28px;position:relative;white-space:pre-wrap}
+.diff .l::before{position:absolute;left:10px;font-weight:700}
+.diff .a{background:var(--add);color:var(--add-ink)}.diff .a::before{content:"+"}
+.diff .d{background:var(--del);color:var(--del-ink)}.diff .d::before{content:"-"}
+.diff .c{color:var(--ink2)}.diff .c::before{content:" "}
+.diff .at{color:var(--note);padding-left:12px}
+.rev-grid{display:grid;gap:12px}
+@media(min-width:720px){.rev-grid{grid-template-columns:1fr 1fr}}
+.rev-grid.only-old .a{opacity:.12}
+.rev-grid.only-new .d{opacity:.12}
+.diff .l{transition:opacity .25s}
+
+/* analogies */
+.ana{display:grid;gap:12px}
+@media(min-width:620px){.ana{grid-template-columns:1fr 1fr}}
+@media(min-width:980px){.ana{grid-template-columns:repeat(4,1fr)}}
+.card{padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);position:relative}
+.card .dom{font:700 .68rem var(--mono);letter-spacing:.1em;color:var(--ink2);text-transform:uppercase;display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.card svg{width:28px;height:28px;flex:none}
+.card.hero-card{border-color:var(--rust);background:linear-gradient(180deg,var(--rust-soft),var(--panel) 70%)}
+.stamp{position:absolute;top:-10px;right:10px;font:700 .66rem var(--mono);background:var(--rust);color:#fff;padding:.3em .55em;border-radius:3px;letter-spacing:.08em}
+.rosetta{display:grid;grid-template-columns:1fr;gap:0;margin-bottom:16px;overflow:hidden}
+@media(min-width:720px){.rosetta{grid-template-columns:1fr 1fr}}
+.rosetta pre{margin:0;padding:14px 16px;font:13px/1.6 var(--mono);overflow-x:auto}
+.rosetta .lhs{border-bottom:1px solid var(--line)}
+@media(min-width:720px){.rosetta .lhs{border-bottom:0;border-right:1px solid var(--line)}}
+.rosetta .lbl{display:block;font:700 .68rem var(--mono);letter-spacing:.1em;margin-bottom:6px}
+.rosetta .lhs .lbl{color:var(--ts)}.rosetta .rhs .lbl{color:var(--rust)}
+.hl{background:var(--t-ff-soft);color:var(--t-ff);border-radius:3px;padding:0 2px}
+.gps{width:100%;height:auto;display:block}
+
+/* empathy */
+.emp{display:grid;gap:18px}
+@media(min-width:880px){.emp{grid-template-columns:1.25fr 1fr}}
+.quad{display:grid;grid-template-columns:1fr 1fr;gap:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel);position:relative}
+.quad > div{padding:16px;min-height:120px}
+.quad > div:nth-child(1){border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+.quad > div:nth-child(2){border-bottom:1px solid var(--line)}
+.quad > div:nth-child(3){border-right:1px solid var(--line)}
+.quad .q{font:700 .7rem var(--mono);letter-spacing:.12em;color:var(--rust);text-transform:uppercase}
+.quad blockquote{margin:6px 0 0;font:1.02rem/1.35 var(--serif)}
+.quad .who{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:74px;height:74px;border-radius:50%;background:var(--bg);border:1px solid var(--line);display:grid;place-items:center;font:700 .62rem/1.2 var(--mono);text-align:center;color:var(--ink2)}
+.needs{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:8px}
+.needs li{padding:10px 12px;border-left:3px solid var(--rust);background:var(--panel);border-radius:0 8px 8px 0}
+.phone{max-width:320px;margin:0 auto;border:10px solid #1b1916;border-radius:34px;background:var(--bg);overflow:hidden;box-shadow:var(--shadow)}
+.phone .sb{display:flex;justify-content:space-between;padding:8px 16px 4px;font:600 .72rem var(--mono);color:var(--ink2)}
+.phone .scr{padding:6px 14px 16px;display:grid;gap:10px}
+.headstart{display:flex;align-items:center;gap:12px;padding:10px;border-radius:10px;background:var(--panel);border:1px solid var(--line)}
+.headstart svg{width:58px;height:58px;flex:none}
+.stepcard{padding:12px;border-radius:10px;background:var(--panel);border:1px solid var(--line);font-size:.9rem}
+.stepcard.skipped{opacity:.65;font-size:.82rem}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.opts button{padding:.7em;border-radius:8px;border:1px solid var(--line);background:var(--bg2);font:600 .8rem var(--mono)}
+.opts button.right{border-color:var(--t-ok);color:var(--t-ok)}
+.opts button.wrong{border-color:var(--err);color:var(--err)}
+.mini-btn{display:inline-block;margin-top:8px;font:600 .74rem var(--mono);padding:.45em .7em;border-radius:6px;border:1px dashed var(--rust);color:var(--rust);background:transparent}
+.bite{font:.8rem var(--mono)}
+.bite .bar{height:6px;border-radius:3px;background:var(--bg2);overflow:hidden;margin:3px 0 7px}
+.bite .bar i{display:block;height:100%;background:var(--t-ff)}
+
+/* jtbd */
+.job{font:clamp(1.25rem,3.6vw,1.8rem)/1.3 var(--serif);border-left:4px solid var(--rust);padding:6px 0 6px 18px;margin:0 0 20px}
+.shapes{display:grid;gap:12px}
+@media(min-width:720px){.shapes{grid-template-columns:repeat(3,1fr)}}
+.shape svg{width:100%;height:120px;display:block}
+.enough{margin-top:16px;padding:14px}
+.enough svg{width:100%;height:auto;display:block}
+
+/* morph */
+.morph{width:100%;border-collapse:separate;border-spacing:0;font-size:.88rem}
+.morph-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.morph th,.morph td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.morph th{font:700 .72rem var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink2);white-space:nowrap;background:var(--bg2)}
+.morph tr:last-child td,.morph tr:last-child th{border-bottom:0}
+.opt{display:inline-block;margin:2px 4px 2px 0;padding:.35em .6em;border-radius:6px;border:1px solid var(--line);font:600 .8rem var(--mono);background:var(--bg)}
+.opt.pick{border-color:var(--rust);background:var(--rust-soft);color:var(--rust)}
+.opt.wont{text-decoration:line-through;color:var(--ink2)}
+.opt.could{border-style:dashed}
+.opt small{font-weight:400;opacity:.8}
+.code{font:13px/1.6 var(--mono);padding:14px 16px;overflow-x:auto;white-space:pre;margin:14px 0 0}
+.code .kw{color:var(--rust);font-weight:700}.code .ty{color:var(--ts)}.code .cm{color:var(--ink2);font-style:italic}.code .st{color:var(--help)}.code .at{color:var(--note)}
+
+/* chaos */
+.chaos{display:grid;gap:16px}
+@media(min-width:860px){.chaos{grid-template-columns:300px 1fr}}
+.switch{padding:14px}
+.switch label{display:flex;gap:10px;align-items:flex-start;padding:8px;border-radius:6px;cursor:pointer;font:.84rem var(--mono)}
+.switch label:hover{background:var(--bg2)}
+.switch input{margin-top:3px;accent-color:var(--rust)}
+.envline{font:700 .82rem var(--mono);padding:8px 10px;background:#0f0e0c;color:#e8b14a;border-radius:6px;margin-bottom:8px;overflow-x:auto;white-space:nowrap}
+.sim{padding:16px;display:grid;gap:10px;align-content:start;min-height:300px}
+.sim .bar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.badge{font:700 .7rem var(--mono);padding:.3em .6em;border-radius:20px;letter-spacing:.06em;text-transform:uppercase}
+.b-graph{background:var(--ts-soft);color:var(--ts)}.b-agent{background:var(--t-ok-soft);color:var(--t-ok)}.b-cache{background:var(--t-ff-soft);color:var(--t-ff)}.b-pending{background:var(--bg2);color:var(--ink2)}
+.banner{padding:10px 12px;border-radius:8px;font:.84rem var(--mono);border:1px solid}
+.banner.ok{border-color:var(--t-ok);color:var(--t-ok)}
+.banner.warn{border-color:var(--warn);color:var(--warn)}
+.banner.info{border-color:var(--note);color:var(--note)}
+.trace{font:12px/1.6 var(--mono);color:var(--ink2);white-space:pre-wrap;border-top:1px dashed var(--line);padding-top:8px}
+.extras{margin-top:14px;display:grid;gap:10px}
+@media(min-width:720px){.extras{grid-template-columns:1fr 1fr 1fr}}
+
+/* reverse brainstorming */
+.lints{display:grid;gap:12px}
+@media(min-width:820px){.lints{grid-template-columns:1fr 1fr}}
+
+/* role playing */
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.tabpanel{padding:18px}
+.tabpanel[hidden]{display:none}
+.storyboard{display:grid;grid-template-columns:repeat(5,minmax(120px,1fr));gap:0;overflow-x:auto;margin:12px 0}
+.sb-cell{border-top:3px solid var(--rust);padding:10px 10px 4px;font-size:.84rem}
+.sb-cell:nth-child(even){border-top-color:var(--ts)}
+.sb-cell b{display:block;font:700 .7rem var(--mono);color:var(--ink2)}
+.mods{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.mods span{font:600 .8rem var(--mono);padding:.4em .7em;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+.mods span.web{border-style:dashed}
+
+/* cross-pollination */
+.uses{font:13.5px/1.9 var(--mono);padding:16px;overflow-x:auto;white-space:pre}
+.uses .kw{color:var(--rust);font-weight:700}.uses .cm{color:var(--ink2)}.uses .p{color:var(--ts)}
+
+/* ship in 60 */
+.clock{display:grid;gap:16px}
+@media(min-width:820px){.clock{grid-template-columns:1fr 1fr}}
+.timeline{padding:16px}
+.timeline svg{width:100%;height:auto;display:block}
+.cut{list-style:none;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:6px}
+.cut li{font:600 .8rem var(--mono);padding:.35em .6em;border-radius:5px;background:var(--del);color:var(--del-ink);text-decoration:line-through}
+.keep{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.keep li{padding:10px 12px;background:var(--panel);border:1px solid var(--line);border-radius:8px;font-size:.9rem}
+.keep li::before{content:"keep ";font:700 .7rem var(--mono);color:var(--t-ok)}
+.schema{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.tbl{border:1px solid var(--line);border-radius:6px;overflow:hidden;font:.74rem var(--mono);background:var(--panel)}
+.tbl b{display:block;background:var(--bg2);padding:5px 8px;color:var(--rust)}
+.tbl span{display:block;padding:3px 8px;color:var(--ink2)}
+
+/* kill */
+.kill{display:grid;gap:14px}
+.toggle{display:inline-flex;align-items:center;gap:10px;font:700 .85rem var(--mono);background:none;border:0;padding:0}
+.toggle .trk{width:52px;height:28px;border-radius:14px;background:var(--bg2);border:1px solid var(--line);position:relative;transition:background .2s}
+.toggle .trk::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--ink2);transition:transform .2s,background .2s}
+.toggle[aria-checked=true] .trk{background:var(--t-ok-soft)}
+.toggle[aria-checked=true] .trk::after{transform:translateX(24px);background:var(--t-ok)}
+.ba{display:grid;gap:12px}
+@media(min-width:760px){.ba{grid-template-columns:1fr 1fr}}
+.ba .card{transition:opacity .25s,filter .25s}
+.ba .card.dim{opacity:.35;filter:grayscale(1)}
+.adds{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:6px}
+.adds li{padding:6px 0 6px 22px;position:relative;font-size:.9rem;border-top:1px dotted var(--line)}
+.adds li::before{content:"+";position:absolute;left:4px;color:var(--t-ok);font:700 1rem var(--mono)}
+
+/* blending */
+.blends{display:grid;gap:12px}
+@media(min-width:720px){.blends{grid-template-columns:1fr 1fr}}
+.eq{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font:600 .86rem var(--mono);margin-bottom:8px}
+.eq .x{padding:.35em .6em;border-radius:6px;background:var(--bg2);border:1px solid var(--line)}
+.eq .op{color:var(--ink2)}
+.eq .r{padding:.35em .6em;border-radius:6px;background:var(--rust-soft);color:var(--rust);border:1px solid var(--rust)}
+
+/* docs */
+.docs{display:grid;gap:16px}
+@media(min-width:880px){.docs{grid-template-columns:1fr 1fr}}
+.tree{font:13px/1.85 var(--mono);padding:14px 16px;overflow-x:auto;white-space:pre}
+.tree .M{color:var(--warn);font-weight:700}.tree .A{color:var(--t-ok);font-weight:700}.tree .R{color:var(--note);font-weight:700}.tree .D{color:var(--err);font-weight:700}.tree .cm{color:var(--ink2)}
+.readme{padding:0;overflow:hidden}
+.readme .rh{padding:8px 14px;background:var(--bg2);font:600 .78rem var(--mono);color:var(--ink2);border-bottom:1px solid var(--line)}
+.readme .rb{padding:14px 16px}
+.readme h4{font:700 1.2rem var(--serif);margin:0 0 4px}
+.readme ol{margin:6px 0 0;padding-left:1.3em;font-size:.9rem}
+.readme ol li{padding:2px 0}
+.captable{width:100%;border-collapse:collapse;font-size:.84rem;margin-top:10px}
+.captable th,.captable td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left}
+.captable th{font:700 .68rem var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--ink2)}
+.captable td code{color:var(--rust)}
+.gitlog{font:12.5px/1.6 var(--mono);padding:14px 16px;overflow-x:auto;white-space:pre}
+.gitlog .h{color:var(--warn)}.gitlog .t{color:var(--note)}.gitlog .cm{color:var(--ink2)}
+.conflict{font:12.5px/1.6 var(--mono);padding:14px 16px;overflow-x:auto;white-space:pre-wrap}
+.conflict .mk{color:var(--err);font-weight:700}.conflict .ours{color:var(--ts)}.conflict .theirs{color:var(--rust)}.conflict .res{color:var(--t-ok);font-weight:700}
+.checklist{list-style:none;padding:0;margin:0;display:grid;gap:6px;font-size:.9rem}
+.checklist li{display:flex;gap:10px;align-items:flex-start}
+.checklist input{margin-top:4px;accent-color:var(--rust)}
+
+/* convergence */
+.climax{background:var(--bg2);border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-top:60px;padding:64px 0}
+.climax h2{font-size:clamp(2rem,6vw,3.4rem)}
+.clusters{display:grid;gap:10px;margin:22px 0}
+@media(min-width:640px){.clusters{grid-template-columns:repeat(2,1fr)}}
+@media(min-width:980px){.clusters{grid-template-columns:repeat(4,1fr)}}
+.cl{padding:14px;border-radius:10px;background:var(--panel);border:1px solid var(--line);display:flex;gap:12px;align-items:flex-start}
+.cl .L{font:700 1.6rem/1 var(--serif);color:var(--rust);min-width:1.1em}
+.cl .crate{font:600 .7rem var(--mono);color:var(--ink2);display:block;margin-top:4px}
+.cl.docs-cl{border:2px solid var(--rust)}
+.solution{margin:28px 0;padding:26px 22px;border-radius:14px;background:var(--panel);border:2px solid var(--rust);position:relative;box-shadow:var(--shadow)}
+.solution .fin{font:700 .9rem var(--mono);color:var(--t-ok)}
+.solution .name{font:600 clamp(2.4rem,8vw,4.2rem)/1 var(--serif);letter-spacing:-.02em;margin:10px 0}
+.solution .name span{color:var(--rust)}
+.solution p{font-size:1.06rem;max-width:52em}
+.pipeline{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+.pipeline span{font:600 .76rem var(--mono);padding:.4em .65em;border-radius:20px;background:var(--bg2);border:1px solid var(--line)}
+.pipeline span.k-ok{color:var(--t-ok)}.pipeline span.k-ff{color:var(--t-ff)}.pipeline span.k-new{color:var(--t-new)}
+.moscow{font:13.5px/1.6 var(--mono);padding:18px;overflow-x:auto}
+.arm{margin:0 0 14px}
+.arm:last-child{margin:0}
+.arm-h{white-space:pre}
+.arm-h .kw{color:var(--rust);font-weight:700}.arm-h .ty{color:var(--ts)}
+.arm ul{list-style:none;margin:4px 0 0;padding:0 0 0 2.2em;display:grid;gap:6px;font-family:var(--sans);font-size:.92rem}
+.arm li{padding:8px 12px;border-radius:8px;background:var(--bg);border:1px solid var(--line);position:relative}
+.arm.must li{border-left:4px solid var(--rust)}
+.arm.should li{border-left:4px solid var(--ts)}
+.arm.could li{border-left:4px dashed var(--ink2)}
+.arm.wont li{color:var(--ink2);text-decoration:line-through;text-decoration-color:var(--err)}
+.arm li.docs-must{background:var(--rust-soft);border:2px solid var(--rust);border-left-width:6px;padding:14px}
+.arm li.docs-must .flag{position:absolute;top:-10px;right:12px;font:700 .64rem var(--mono);background:var(--rust);color:#fff;padding:.3em .6em;border-radius:3px;letter-spacing:.1em}
+.arm li .cap{font:700 .66rem var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--rust);display:block;margin-bottom:2px}
+.docfiles{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.docfiles code{background:var(--panel);border:1px solid var(--rust);border-radius:5px;padding:.25em .5em;font-size:.78rem;color:var(--rust)}
+.build{font:13px/1.7 var(--mono);padding:18px;overflow-x:auto;margin-top:22px}
+.build .row{display:grid;grid-template-columns:8.6em 1fr;gap:10px;align-items:center;opacity:.25;transition:opacity .3s}
+.build .row.on{opacity:1}
+.build .verb{color:var(--t-ok);font-weight:700;text-align:right}
+.build .row.docs .verb{color:var(--rust)}
+.build .row.docs .what{color:var(--rust);font-weight:700}
+.build .meter{height:8px;border-radius:4px;background:var(--panel);border:1px solid var(--line);margin:12px 0 4px;overflow:hidden}
+.build .meter i{display:block;height:100%;width:0;background:var(--rust);transition:width .35s}
+.build .done{color:var(--t-ok);font-weight:700;opacity:0;transition:opacity .4s}
+.build .done.on{opacity:1}
+
+/* synthesis */
+.synth{padding:70px 0 30px}
+.ins{display:grid;gap:18px;margin-top:22px}
+@media(min-width:880px){.ins{grid-template-columns:1fr 1fr}}
+.insight{padding:18px;border-radius:12px;background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow)}
+.insight svg{width:100%;height:auto;display:block;margin-bottom:10px}
+.insight .q{font:1.15rem/1.4 var(--serif)}
+.insight .n{font:700 .74rem var(--mono);color:var(--note)}
+.insight.docs-ins{border:2px solid var(--rust)}
+
+footer{padding:40px 0 60px;font:13px var(--mono);color:var(--ink2)}
+footer .fin{color:var(--t-ok);font-weight:700}
+
+@media (prefers-reduced-motion:reduce){*{transition:none !important;animation:none !important}}
+@media(max-width:520px){
+  body{font-size:15px}
+  .diag,.code,.uses,.tree,.gitlog,.moscow,.flags,.fm{font-size:12px}
+  .quad > div{padding:12px;min-height:0}
+  .quad .who{display:none}
+  .schema{grid-template-columns:1fr}
+  .arm ul{padding-left:.6em}
+}
+</style>
+</head>
+<body>
+
+<div class="topbar" role="banner">
+  <div class="wrap">
+    <div class="crumb"><b>skillpath</b> <span class="muted">--explain</span> <span id="crumb">brainstorm.md</span></div>
+    <button class="btn" id="theme" type="button" aria-label="Toggle light and dark theme">theme</button>
+  </div>
+  <div class="prog" id="prog"></div>
+</div>
+
+<main>
+<div class="wrap">
+
+<header class="hero">
+  <div class="term" id="term" aria-label="Simulated compiler output opening the keepsake">
+<span class="ln"><span class="d">$</span> cargo run --release -- brainstorm --home typescript --target rust</span>
+<span class="ln">   <span class="g">Compiling</span> instincts v5.0.0 (from typescript)</span>
+<span class="ln">   <span class="g">Compiling</span> skills-graph v0.1.0 (skills.json, 100 nodes)</span>
+<span class="ln"><span class="y">warning</span>: 13 techniques ahead; build time is one night</span>
+<span class="ln"><span class="r">error[E0425]</span>: cannot find skill `Rust` in this graph</span>
+<span class="ln">   <span class="c">help</span>: graft it at load time and read on</span>
+<span class="ln">    <span class="g">Finished</span> brainstorm, status: <span class="o">complete</span></span>
+  </div>
+
+  <div class="title-block">
+    <div class="kicker">Keepsake of a brainstorming session, Tue 8 Dec 2026, 22:08</div>
+    <h1 class="h1"><span class="from">TypeScript</span> <span class="arrow">--&gt;</span> <span class="to">Rust</span><br>a differences course</h1>
+    <p class="lede">A learner is never empty. This is the record of one night spent deciding what an agent-native learning path should be when the person learning already writes TypeScript and has been assigned Rust, for the Proxify hackathon challenge <i>Go beyond your stack</i>. It ends with a solution called <b>skillpath</b>, a build order, and a promise that the docs ship with the code.</p>
+  </div>
+
+  <div class="panel fm" aria-label="Session front matter"><span class="h">[session]</span>
+<span class="k">topic</span>   = <span class="s">"Agentic learning-path product, Proxify hackathon: Go beyond your stack"</span>
+<span class="k">stack</span>   = <span class="s">"Rust, server-rendered web app"</span>
+<span class="k">goal</span>    = <span class="s">"agent-native, not fill-a-form-get-a-list; all five core capabilities"</span>
+<span class="k">covers</span>  = [<span class="s">"skill profile"</span>, <span class="s">"gap analysis (add/remove)"</span>, <span class="s">"learning path"</span>, <span class="s">"progress check"</span>, <span class="s">"agent feature + LLM failure"</span>]
+<span class="k">due</span>     = <span class="s">"Wed 9 Dec 09:00 CET"</span>
+<span class="k">mode</span>    = <span class="s">"autonomous"</span>
+<span class="k">status</span>  = <span class="s">"complete"</span></div>
+
+  <nav class="panel toc" aria-label="Contents">
+    <ol>
+      <li><a href="#directions"><span class="kw">mod</span> directions;</a> <span class="ln">// 9</span></li>
+      <li><a href="#graph"><span class="kw">mod</span> missing_node;</a> <span class="ln">// 16</span></li>
+      <li><a href="#t1"><span class="kw">mod</span> first_principles;</a> <span class="ln">// 17</span></li>
+      <li><a href="#t2"><span class="kw">mod</span> assumption_reversal;</a> <span class="ln">// 28</span></li>
+      <li><a href="#t3"><span class="kw">mod</span> analogical_thinking;</a> <span class="ln">// 38</span></li>
+      <li><a href="#t4"><span class="kw">mod</span> empathy_map;</a> <span class="ln">// 47</span></li>
+      <li><a href="#t5"><span class="kw">mod</span> job_to_be_done;</a> <span class="ln">// 55</span></li>
+      <li><a href="#t6"><span class="kw">mod</span> morphological_analysis;</a> <span class="ln">// 61</span></li>
+      <li><a href="#t7"><span class="kw">mod</span> chaos_engineering;</a> <span class="ln">// 74</span></li>
+      <li><a href="#t8"><span class="kw">mod</span> reverse_brainstorming;</a> <span class="ln">// 83</span></li>
+      <li><a href="#t9"><span class="kw">mod</span> role_playing;</a> <span class="ln">// 90</span></li>
+      <li><a href="#t10"><span class="kw">mod</span> cross_pollination;</a> <span class="ln">// 97</span></li>
+      <li><a href="#t11"><span class="kw">mod</span> ship_in_60_minutes;</a> <span class="ln">// 103</span></li>
+      <li><a href="#t12"><span class="kw">mod</span> kill_the_crown_jewel;</a> <span class="ln">// 111</span></li>
+      <li><a href="#t13"><span class="kw">mod</span> concept_blending;</a> <span class="ln">// 115</span></li>
+      <li><a href="#t14"><span class="kw">mod</span> submission_docs;</a> <span class="ln">// 121</span></li>
+      <li><a href="#converge"><span class="kw">fn</span> converge() -&gt; Solution</a> <span class="ln">// 135</span></li>
+      <li><a href="#synthesis"><span class="kw">impl</span> Synthesis</a> <span class="ln">// 148</span></li>
+    </ol>
+  </nav>
+</header>
+
+<!-- DIRECTIONS -->
+<section class="tech" id="directions" data-crumb="directions">
+  <div class="sec-head">
+    <div class="loc"><span class="arr">--&gt;</span> ideas.md:9</div>
+    <h2>Compiler flags</h2>
+    <div class="treat">The directions, set before the first idea, read as the flags the whole session was compiled with.</div>
+  </div>
+  <div class="panel flags"><span class="cm"># invoked headless by an orchestrator; no human in the loop; ideate-for-me</span>
+skillpath-brainstorm \
+  <span class="f">--home</span> <span class="v">typescript</span> \
+  <span class="f">--target</span> <span class="v">rust</span>            <span class="cm"># assigned, far tier</span>
+  <span class="f">--ui</span> <span class="v">mobile-friendly-web</span>     <span class="cm"># not a terminal tool, not native mobile</span>
+  <span class="f">--codebase</span> <span class="v">rust-only</span>       <span class="cm"># server-rendered; no TS frontend that could count as home stack</span>
+  <span class="f">--anchor</span> <span class="v">five-core-capabilities</span>
+  <span class="f">--scored-by</span> <span class="v">idiomatic-rust,agent-feature,llm-failure-behaviour</span>
+  <span class="f">--seed-insight</span> <span class="v">"tutorials ignore what I already know from TypeScript"</span>
+  <span class="f">--deadline</span> <span class="v">2026-12-09T09:00+01:00</span>   <span class="cm"># now: evening, Tue 8 Dec. one night.</span>
+  <span class="f">-D</span> <span class="v">emojis</span>                   <span class="cm"># deny, in any output</span>
+
+<span class="cm"># later, line 120: user resumed interactively</span>
+  <span class="f">--resume</span> <span class="v">interactive</span> <span class="f">--want</span> <span class="v">solution</span> <span class="f">--include</span> <span class="v">README.md,submission-docs</span></div>
+</section>
+
+<!-- MISSING NODE -->
+<section class="tech" id="graph" data-crumb="missing_node">
+  <div class="sec-head">
+    <div class="loc"><span class="arr">--&gt;</span> ideas.md:16 <span class="muted">(insight)</span></div>
+    <h2>The goal is not in the graph</h2>
+    <div class="treat">The first insight arrived before any technique did, and it reads exactly like a compiler error.</div>
+  </div>
+  <div class="grid g2">
+    <div class="panel diag"><span class="e">error[E0425]</span><span class="b">: cannot find skill `Rust` in this graph</span>
+ <span class="p">--&gt;</span> skills.json
+  <span class="p">|</span>
+  <span class="p">|</span>  100 skills, linked by parent_id
+  <span class="p">|</span>  JavaScript &gt; TypeScript &gt; Angular
+  <span class="p">|</span>  <span class="e">^^^^^^^^^^</span> no node named `Rust`
+  <span class="p">|</span>
+  <span class="p">=</span> <span class="b">note</span>: the gap analysis must start from
+          this graph, and its goal is missing
+<span class="h">help</span>: graft a Rust node in memory at load
+      time, as a documented extension of
+      skills.json (lines 24, 106)
+  <span class="p">|</span>
+  <span class="p">|</span>  Rust: new root, related to C++ and Golang
+  <span class="p">|</span>  <span class="h">+++++</span></div>
+    <div class="panel" style="padding:14px">
+      <svg viewBox="0 0 360 230" role="img" aria-label="Skill graph: JavaScript parent of TypeScript parent of Angular; C++ and Golang nodes; a dashed Rust node grafted as new root related to C++ and Golang" style="width:100%;height:auto">
+        <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>
+        <g font-family="ui-monospace,Menlo,monospace" font-size="12" fill="var(--ink)">
+          <g stroke="var(--line)" stroke-width="1.5" fill="none">
+            <line x1="70" y1="50" x2="70" y2="98"/><line x1="70" y1="122" x2="70" y2="170"/>
+          </g>
+          <rect x="20" y="28" width="100" height="24" rx="5" fill="var(--panel)" stroke="var(--ts)"/><text x="70" y="44" text-anchor="middle">JavaScript</text>
+          <rect x="20" y="98" width="100" height="24" rx="5" fill="var(--ts-soft)" stroke="var(--ts)"/><text x="70" y="114" text-anchor="middle" fill="var(--ts)">TypeScript</text>
+          <rect x="20" y="170" width="100" height="24" rx="5" fill="var(--panel)" stroke="var(--ts)"/><text x="70" y="186" text-anchor="middle">Angular</text>
+          <rect x="190" y="40" width="70" height="24" rx="5" fill="var(--panel)" stroke="var(--line)"/><text x="225" y="56" text-anchor="middle">C++</text>
+          <rect x="270" y="40" width="74" height="24" rx="5" fill="var(--panel)" stroke="var(--line)"/><text x="307" y="56" text-anchor="middle">Golang</text>
+          <g stroke="var(--rust)" stroke-dasharray="4 4" fill="none" stroke-width="1.5">
+            <path d="M265 140 C 250 100, 235 85, 228 66"/><path d="M275 140 C 290 100, 300 85, 305 66"/>
+          </g>
+          <rect x="230" y="140" width="80" height="30" rx="6" fill="var(--rust-soft)" stroke="var(--rust)" stroke-dasharray="5 3" stroke-width="2"/><text x="270" y="160" text-anchor="middle" fill="var(--rust)" font-weight="700">Rust</text>
+          <text x="270" y="190" text-anchor="middle" font-size="10" fill="var(--ink2)">grafted at load time</text>
+          <text x="270" y="204" text-anchor="middle" font-size="10" fill="var(--ink2)">skills.json left untouched</text>
+          <text x="70" y="218" text-anchor="middle" font-size="10" fill="var(--ink2)">home stack lineage</text>
+        </g>
+      </svg>
+    </div>
+  </div>
+</section>
+
+<!-- T1 FIRST PRINCIPLES -->
+<section class="tech" id="t1" data-crumb="first_principles">
+  <div class="sec-head">
+    <div class="num">technique 01 / 14</div>
+    <div class="loc"><span class="arr">--&gt;</span> ideas.md:17</div>
+    <h2>First Principles Thinking</h2>
+    <div class="treat">Bedrock first: strip the problem to what is always true, then sort every gap into one of three bins.</div>
+  </div>
+
+  <div class="panel equation">path = goal <span style="color:var(--ink2)">&minus;</span> what you already know
+    <span class="m">computed as a diff, never a curriculum from zero</span></div>
+
+  <p class="muted small" style="margin:14px 0 10px">A learning step is really a translation: a concept X you already own, rendered in the target stack, plus what breaks in translation. Every gap has one of three kinds.</p>
+
+  <div class="bins">
+    <div class="bin">
+      <h3><span class="tag t-ok">Transfers</span></h3>
+      <p class="small">Transfers cleanly. These are the context lines of the diff: what already counts toward the goal.</p>
+      <svg viewBox="0 0 200 60" style="width:100%;height:60px" aria-hidden="true"><g stroke="var(--t-ok)" stroke-width="2" fill="none"><path d="M10 30 H85"/><path d="M115 30 H190" /><path d="M85 30 L115 30" stroke-dasharray="3 3"/></g><circle cx="10" cy="30" r="5" fill="var(--ts)"/><circle cx="190" cy="30" r="5" fill="var(--rust)"/><text x="100" y="52" text-anchor="middle" font-size="10" font-family="ui-monospace,monospace" fill="var(--ink2)">same shape, same behaviour</text></svg>
+    </div>
+    <div class="bin">
+      <h3><span class="tag t-ff">False friend</span> <span class="small muted">looks the same, behaves differently</span></h3>
+      <div class="ff-row"><span class="ts">union types</span><span class="neq">&ne;</span><span class="rs">enums</span></div>
+      <div class="ff-row"><span class="ts">interfaces</span><span class="neq">&ne;</span><span class="rs">traits</span></div>
+      <div class="ff-row"><span class="ts">async / await</span><span class="neq">&ne;</span><span class="rs">Futures, inert until polled</span></div>
+      <div class="ff-row"><span class="ts">null / undefined</span><span class="neq">&ne;</span><span class="rs">Option</span></div>
+      <div class="ff-row"><span class="ts">try / catch</span><span class="neq">&ne;</span><span class="rs">Result and ?</span></div>
+    </div>
+    <div class="bin">
+      <h3><span class="tag t-new">New ground</span></h3>
+      <p class="small">Nothing in TypeScript to translate from.</p>
+      <ul class="newlist"><li>ownership</li><li>borrowing</li><li>lifetimes</li><li>no garbage collector</li><li>Send / Sync</li><li>macros</li></ul>
+    </div>
+  </div>
+
+  <ol class="axioms">
+    <li><b>The graph is the skeleton, the agent is the flesh.</b> A deterministic path from skills.json comes first; the LLM only annotates and personalises it.</li>
+    <li><b>Gap analysis walks the graph:</b> parents and siblings of the goal node. For a goal absent from the graph, the agent proposes where to graft it: Rust as a new root, related to C++ and Golang.</li>
+    <li><b>A profile is evidence, not a form:</b> levels and years attached to the skills you claim, each with an optional "how I know" line.</li>
+    <li><b>The minimum unit of progress is a proof</b>: a snippet, an answer, a link to a commit. Not a checkbox.</li>
+    <li><b>A path is a versioned value.</b> Changing the goal or adding or removing a skill makes a new version, not a mutation.</li>
+    <li><b>A learner is never empty.</b> Everything above follows from this.</li>
+  </ol>
+</section>
+
+<!-- T2 ASSUMPTION REVERSAL -->
+<section class="tech" id="t2" data-crumb="assumption_reversal">
+  <div class="sec-head">
+    <div class="num">technique 02 / 14</div>
+    <div class="loc"><span class="arr">--&gt;</span> ideas.md:28</div>
+    <h2>Assumption Reversal</h2>
+    <div class="treat">Every default of a learning app, written as a patch. Red is the assumption; green is what it becomes when turned inside out.</div>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px" role="group" aria-label="Diff view">
+    <button class="btn" type="button" data-rev="both" aria-pressed="true">git diff</button>
+    <button class="btn" type="button" data-rev="only-old" aria-pressed="false">show assumptions</button>
+    <button class="btn" type="button" data-rev="only-new" aria-pressed="false">apply reversals</button>
+  </div>
+  <div class="rev-grid" id="revgrid">
+    <div class="diff"><div class="hd">profile.rs</div>
+      <span class="l at">@@ who writes the profile @@</span>
+      <span class="l d">user fills a profile</span>
+      <span class="l a">the agent interviews you in a short chat and writes the profile; you only correct it</span>
+      <span class="l a">or paste a package.json, a CV paragraph or a GitHub repo description; the agent proposes skills with levels, each one accept / reject</span>
+    </div>
+    <div class="diff"><div class="hd">path.rs</div>
+      <span class="l at">@@ shape of the path @@</span>
+      <span class="l d">the path is a list the app gives you</span>
+      <span class="l a">the path is a conversation thread; each step is a message you can reply to, argue with or skip</span>
+      <span class="l d">the path is linear</span>
+      <span class="l a">the path is a small DAG; the next step is whichever unlocked node is cheapest given what you know</span>
+    </div>
+    <div class="diff"><div class="hd">goal.rs</div>
+      <span class="l at">@@ what learning means @@</span>
+      <span class="l d">learn the new stack</span>
+      <span class="l a">learn by porting a small thing you already wrote in TypeScript; the path is the port plan</span>
+      <span class="l d">steps are content</span>
+      <span class="l a">steps are questions you must be able to answer; content is a pointer to official docs (The Book, Rust by Example)</span>
+    </div>
+    <div class="diff"><div class="hd">gap.rs + progress.rs</div>
+      <span class="l at">@@ who is judged, and what is kept @@</span>
+      <span class="l d">gap = what you lack</span>
+      <span class="l a">show first what you already have that counts toward the goal (the head start), then the gaps</span>
+      <span class="l d">the app grades you</span>
+      <span class="l a">you grade the agent's explanation; a thumbs-down triggers a re-explanation from a different known concept</span>
+      <span class="l d">progress is stored</span>
+      <span class="l a">progress is derived, recomputed from the evidence log every render, so path changes never corrupt it</span>
+    </div>
+  </div>
+</section>
+
+<!-- T3 ANALOGICAL THINKING -->
+<section class="tech" id="t3" data-crumb="analogical_thinking">
+  <div class="sec-head">
+    <div class="num">technique 03 / 14</div>
+    <div class="loc"><span class="arr">--&gt;</span> ideas.md:38</div>
+    <h2>Analogical Thinking</h2>
+    <div class="treat">Eight borrowed worlds, read like a Rosetta stone: the same idea in two scripts, with the difference highlighted.</div>
+  </div>
+
+  <div class="panel rosetta" aria-label="Rosetta side by side example">
+    <pre class="lhs"><span class="lbl">TYPESCRIPT, WHAT YOU OWN</span>function find(id: string): User <span class="hl">| undefined</span> {
+  return users.get(id);
+}
+const u = find("42");
+u<span class="hl">?.</span>name;</pre>
+    <pre class="rhs"><span class="lbl">RUST, SAME IDEA</span>fn find(id: &amp;str) -&gt; <span class="hl">Option&lt;&amp;User&gt;</span> {
+    users.get(id)
+}
+let u = find("42");
+u<span class="hl">.map(|u| &amp;u.name)</span>;</pre>
+  </div>
+
+  <div class="ana">
+    <div class="card"><div class="dom"><svg viewBox="0 0 28 28" aria-hidden="true"><g fill="none" stroke="var(--ts)" stroke-width="2"><path d="M4 6h12v9H9l-4 4v-4H4z"/><path d="M12 15v3h7l4 4v-4h1V9h-4" stroke="var(--rust)"/></g></svg>language</div>A Spanish speaker learning Italian gets a cognates list and a false-friends list first. Do the same for TS to Rust.</div>
+    <div class="card"><div class="dom"><svg viewBox="0 0 28 28" aria-hidden="true"><g fill="none" stroke="var(--ink2)" stroke-width="2"><path d="M6 3h16l2 22H4z"/><path d="M8 9h12M8 14h12M8 19h12"/></g></svg>rosetta stone</div>Every step shows the same idea side by side, TS on the left, Rust on the right, with the difference highlighted.</div>
+    <div class="card"><div class="dom"><svg viewBox="0 0 28 28" aria-hidden="true"><g fill="none" stroke-width="2"><path d="M6 4v20" stroke="var(--ink2)"/><path d="M6 10c8 0 10 4 16 4" stroke="var(--rust)"/><circle cx="6" cy="6" r="2.5" fill="var(--ink2)"/><circle cx="22" cy="14" r="2.5" fill="var(--rust)" stroke="var(--rust)"/><circle cx="6" cy="22" r="2.5" fill="var(--ink2)"/></g></svg>git rebase</div>When the goal changes, completed steps are replayed onto the new path; steps that no longer apply are shown as dropped, new ones as inserted.</div>
+    <div class="card"><div class="dom"><svg viewBox="0 0 28 28" aria-hidden="true"><g fill="none" stroke-width="2"><path d="M14 25s-8-8-8-14a8 8 0 0116 0c0 6-8 14-8 14z" stroke="var(--rust)"/><circle cx="14" cy="11" r="3" stroke="var(--rust)"/></g></svg>GPS</div>The progress check says "rerouting" when the path changes, keeps your position, shows the added and removed distance.</div>
+    <div class="card"><div class="dom"><svg viewBox="0 0 28 28" aria-hidden="true"><g fill="none" stroke="var(--note)" stroke-width="2"><path d="M4 7l5 5-5 5"/><path d="M12 19h12"/></g></svg>compiler</div>The profile is source, the goal is target, the agent is a compiler that emits a path and warnings: risky assumptions about your level.</div>
+    <div class="card"><div class="dom"><svg viewBox="0 0 28 28" aria-hidden="true"><g fill="none" stroke-width="2"><rect x="3" y="9" width="9" height="10" rx="2" stroke="var(--ts)"/><rect x="16" y="9" width="9" height="10" rx="2" stroke="var(--rust)"/><path d="M12 12h4M12 16h4" stroke="var(--ink2)"/></g></svg>travel adapter</div>Each step is an adapter plug from a TS habit to a Rust socket.</div>
+    <div class="card"><div class="dom"><svg viewBox="0 0 28 28" aria-hidden="true"><g fill="none" stroke="var(--ink2)" stroke-width="2"><path d="M9 24h10M10 24l1-6h6l1 6M11 18c-2-3 0-6 3-9 3 3 5 6 3 9"/><circle cx="14" cy="5" r="2"/></g></svg>chess opening book</div>Common TS-dev mistakes in Rust are known lines; the agent recognises which line you are in from your answer and prescribes the refutation.</div>
+    <div class="card hero-card"><span class="stamp">NAMES THE PRODUCT</span><div class="dom"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M14 3l2 9 9 4v2l-9-2-1 6 3 2v2l-4-1-4 1v-2l3-2-1-6-9 2v-2l9-4z" fill="var(--rust)"/></svg>pilot type-rating</div>An experienced pilot moving to a new aircraft does a <b>differences course</b>, not ab initio training. Name the product a differences course.</div>
+  </div>
+
+  <div class="panel" style="margin-top:14px;padding:12px">
+    <svg class="gps" viewBox="0 0 640 140" role="img" aria-label="GPS rerouting: original path continues after the goal change, a new route branches from your current position; added and removed distance shown">
+      <g font-family="ui-monospace,Menlo,monospace" font-size="11">
+        <path d="M20 90 H250" stroke="var(--t-ok)" stroke-width="5" fill="none" stroke-linecap="round"/>
+        <path d="M250 90 C 330 90, 360 110, 450 110 H600" stroke="var(--del-ink)" stroke-width="3" stroke-dasharray="6 6" fill="none" opacity=".7"/>
+        <path d="M250 90 C 320 90, 340 40, 420 40 H600" stroke="var(--rust)" stroke-width="5" fill="none" stroke-linecap="round"/>
+        <circle cx="250" cy="90" r="9" fill="var(--panel)" stroke="var(--rust)" stroke-width="3"/>
+        <circle cx="20" cy="90" r="5" fill="var(--ts)"/>
+        <rect x="586" y="30" width="28" height="20" rx="4" fill="var(--rust)"/>
+        <text x="20" y="120" fill="var(--ink2)">TS start</text>
+        <text x="200" y="125" fill="var(--ink)">you are here</text>
+        <text x="215" y="138" fill="var(--ink2)">(position kept)</text>
+        <text x="440" y="30" fill="var(--rust)">+ inserted steps</text>
+        <text x="460" y="132" fill="var(--del-ink)">- dropped steps</text>
+        <text x="20" y="22" fill="var(--rust)" font-weight="700" font-size="13">REROUTING</text>
+        <text x="20" y="40" fill="var(--ink2)">goal changed; completed steps replayed onto the new path</text>
+      </g>
+    </svg>
+  </div>
+</section>
+
+<!-- T4 EMPATHY MAP -->
+<section class="tech" id="t4" data-crumb="empathy_map">
+  <div class="sec-head">
+    <div class="num">technique 04 / 14</div>
+    <div class="loc"><span class="arr">--&gt;</span> ideas.md:47</div>
+    <h2>Empathy Map</h2>
+    <div class="treat">A TypeScript developer, assigned Rust overnight. Four quadrants, then the phone they will hold at 2am.</div>
+  </div>
+  <div class="emp">
+    <div>
+      <div class="quad">
+        <div><span class="q">says</span><blockquote>"I don't need to be told what a variable is."</blockquote></div>
+        <div><span class="q">thinks</span><blockquote>Which of my instincts will betray me?</blockquote></div>
+        <div><span class="q">does</span><blockquote>Skims tutorials for the hard parts.</blockquote></div>
+        <div><span class="q">feels</span><blockquote>Impatient, and slightly threatened.</blockquote></div>
+        <span class="who">TS dev<br>Rust<br>overnight</span>
+      </div>
+      <ul class="needs">
+        <li><b>A filter that removes chapter one of every tutorial.</b> Known steps are marked skipped with the reason "you know this from TypeScript".</li>
+        <li><b>Confidence about which habits are dangerous.</b> A "habits that will bite you" panel, ranked by how strongly the profile suggests the habit.</li>
+        <li><b>Speed.</b> A step fits in 10 to 20 minutes on a phone at night, with one check question at the end.</li>
+        <li><b>Thumbs, not keyboards.</b> Multiple-choice prediction ("does this compile? what does it print?") beats typing code.</li>
+        <li><b>"Explain it in my terms"</b> on every step: the agent re-explains using a concept from your profile, e.g. ownership via React state immutability.</li>
+        <li><b>The emotional beat:</b> show the head start number first.</li>
+      </ul>
+    </div>
+    <div>
+      <div class="phone" aria-label="Phone mockup of a step at 2am">
+        <div class="sb"><span>02:00</span><span>skillpath</span></div>
+        <div class="scr">
+          <div class="headstart">
+            <svg viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="24" fill="none" stroke="var(--bg2)" stroke-width="8"/><circle cx="30" cy="30" r="24" fill="none" stroke="var(--t-ok)" stroke-width="8" stroke-dasharray="64.6 150.8" transform="rotate(-90 30 30)"/><text x="30" y="35" text-anchor="middle" font-family="ui-monospace,monospace" font-size="14" font-weight="700" fill="var(--ink)">6/14</text></svg>
+            <div class="small">You already cover <b>6 of 14</b> concepts on this path through TypeScript.</div>
+          </div>
+          <div class="stepcard skipped"><span class="tag t-ok">skipped</span> Variables and functions<br><span class="muted">you know this from TypeScript</span></div>
+          <div class="stepcard">
+            <span class="tag t-ff">false friend</span> <b>null / undefined vs Option</b>
+            <pre style="font:12px/1.5 var(--mono);background:var(--bg2);padding:8px;border-radius:6px;margin:8px 0 0;overflow-x:auto">let n: Option&lt;u32&gt; = None;
+println!("{}", n + 1);</pre>
+            <div class="small" style="margin-top:6px"><b>Does this compile?</b></div>
+            <div class="opts" id="quiz">
+              <button type="button" data-ok="0">yes</button>
+              <button type="button" data-ok="1">no</button>
+            </div>
+            <div class="small muted" id="quizmsg" aria-live="polite" style="margin-top:6px"></div>
+            <button class="mini-btn" type="button">explain it in my terms</button>
+          </div>
+          <div class="stepcard bite">
+            <b>habits that will bite you</b>
+            <div style="margin-top:6px">reaching for null</div><div class="bar"><i style="width:82%"></i></div>
+            <div>async without polling</div><div class="bar"><i style="width:64%"></i></div>
+            <div>catch-all error handling</div><div class="bar"><i style="width:48%"></i></div>
+          </div>
+        </div>
+      </div>
+      <p class="small muted" style="text-align:center">Illustrative screen assembled from the session's ideas.</p>
+    </div>
+  </div>
+</section>
+
+<!-- T5 JTBD -->
+<section class="tech" id="t5" data-crumb="job_to_be_done">
+  <div class="sec-head">
+    <div class="num">technique 05 / 14</div>
+    <div class="loc"><span class="arr">--&gt;</span> ideas.md:55</div>
+    <h2>Job to Be Done</h2>
+    <div class="treat">Nobody hires this product to master Rust. The job decides the shape of the path, and where it stops.</div>
+  </div>
+  <p class="job">Become productive enough in a far stack to ship something by a deadline. Not to master it.</p>
+  <p class="muted">So the goal field accepts a project ("build a REST API in Rust by tomorrow"), not only a role or a stack, and the path is trimmed to what that project needs. The three goal types from the spec map to three path shapes:</p>
+  <div class="shapes">
+    <div class="panel shape" style="padding:12px">
+      <svg viewBox="0 0 220 120" aria-hidden="true"><g stroke="var(--ts)" stroke-width="2" fill="none"><path d="M20 60 L80 20 M20 60 L80 45 M20 60 L80 75 M20 60 L80 100 M80 20 L150 15 M80 45 L150 45 M80 75 L150 78 M80 100 L150 105"/></g><g fill="var(--ts)"><circle cx="20" cy="60" r="5"/><circle cx="80" cy="20" r="4"/><circle cx="80" cy="45" r="4"/><circle cx="80" cy="75" r="4"/><circle cx="80" cy="100" r="4"/><circle cx="150" cy="15" r="4"/><circle cx="150" cy="45" r="4"/><circle cx="150" cy="78" r="4"/><circle cx="150" cy="105" r="4"/></g></svg>
+      <h3><code>Goal::Role</code></h3><p class="small muted">broad</p>
+    </div>
+    <div class="panel shape" style="padding:12px">
+      <svg viewBox="0 0 220 120" aria-hidden="true"><path d="M20 60 H200" stroke="var(--rust)" stroke-width="2"/><g fill="var(--rust)" font-family="ui-monospace,monospace" font-size="10"><circle cx="20" cy="60" r="5"/><circle cx="65" cy="60" r="5"/><circle cx="110" cy="60" r="5"/><circle cx="155" cy="60" r="5"/><circle cx="200" cy="60" r="5"/><text x="20" y="84" text-anchor="middle">1</text><text x="65" y="84" text-anchor="middle">2</text><text x="110" y="84" text-anchor="middle">3</text><text x="155" y="84" text-anchor="middle">4</text><text x="200" y="84" text-anchor="middle">5</text></g></svg>
+      <h3><code>Goal::Project</code></h3><p class="small muted">narrow, ordered by build order</p>
+    </div>
+    <div class="panel shape" style="padding:12px">
+      <svg viewBox="0 0 220 120" aria-hidden="true"><path d="M20 60 H200" stroke="var(--line)" stroke-width="2"/><g><circle cx="20" cy="60" r="6" fill="var(--t-ok)" opacity=".45"/><circle cx="56" cy="60" r="6" fill="var(--t-ok)" opacity=".45"/><circle cx="92" cy="60" r="7" fill="var(--t-ff)"/><circle cx="128" cy="60" r="6" fill="var(--t-ok)" opacity=".45"/><circle cx="164" cy="60" r="8" fill="var(--t-new)"/><circle cx="200" cy="60" r="7" fill="var(--t-ff)"/></g><text x="110" y="100" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10" fill="var(--ink2)">skip transfers, stop on the differences</text></svg>
+      <h3><code>Goal::Stack</code></h3><p class="small muted">a differences course</p>
+    </div>
+  </div>
+  <div class="panel enough">
+    <svg viewBox="0 0 640 110" role="img" aria-label="A path of steps with a good-enough-for-the-goal line drawn across it; steps beyond the line are optional">
+      <g font-family="ui-monospace,Menlo,monospace" font-size="11">
+        <path d="M30 55 H610" stroke="var(--line)" stroke-width="3"/>
+        <g fill="var(--rust)"><circle cx="30" cy="55" r="7"/><circle cx="95" cy="55" r="7"/><circle cx="160" cy="55" r="7"/><circle cx="225" cy="55" r="7"/><circle cx="290" cy="55" r="7"/><circle cx="355" cy="55" r="7"/></g>
+        <g fill="var(--panel)" stroke="var(--ink2)" stroke-width="2"><circle cx="460" cy="55" r="7"/><circle cx="525" cy="55" r="7"/><circle cx="590" cy="55" r="7"/></g>
+        <path d="M405 10 V100" stroke="var(--t-ok)" stroke-width="2" stroke-dasharray="6 4"/>
+        <text x="412" y="20" fill="var(--t-ok)" font-weight="700">good enough for the goal</text>
+        <text x="30" y="90" fill="var(--ink2)">ship this</text>
+        <text x="460" y="90" fill="var(--ink2)">beyond the job</text>
+      </g>
+    </svg>
+    <p class="small muted" style="margin:6px 0 0">A second job hides in the first: explain to a reviewer what I learned. The progress page doubles as a shareable learning record.</p>
+  </div>
+</section>
+
+<!-- T6 MORPHOLOGICAL -->
+<section class="tech" id="t6" data-crumb="morphological_analysis">
+  <div class="sec-head">
+    <div class="num">technique 06 / 14</div>
+    <div class="loc"><span class="arr">--&gt;</span> ideas.md:61</div>
+    <h2>Morphological Analysis</h2>
+    <div class="treat">Six parameters, every option on the table. Highlighted cells are what convergence later picked; dashed are COULD; struck through are WON'T.</div>
+  </div>
+  <div class="morph-wrap">
+    <table class="morph">
+      <tr><th>web framework</th><td><span class="opt pick">Axum on Tokio</span><div class="small muted">the most common idiomatic choice, well known to judges</div></td></tr>
+      <tr><th>templating</th><td><span class="opt pick">Askama <small>compile-time checked</small></span><span class="opt">Maud <small>HTML as a Rust macro</small></span><div class="small muted">compile-time templates are a nice idiomatic talking point</div></td></tr>
+      <tr><th>interactivity</th><td><span class="opt pick">plain HTML forms <small>zero JS, works on mobile</small></span><span class="opt could">htmx vendored <small>partial swaps, no TS</small></span><span class="opt wont">Leptos SSR + hydration <small>build time and risk overnight</small></span></td></tr>
+      <tr><th>storage</th><td><span class="opt pick">SQLite via sqlx <small>compile-time checked queries, migrations</small></span><span class="opt">JSON file behind a Mutex <small>for speed</small></span></td></tr>
+      <tr><th>LLM client</th><td><span class="opt pick">reqwest + serde, behind a <code>Tutor</code> trait</span><div class="small muted">a fake implementation drives tests and the offline path</div></td></tr>
+      <tr><th>agent shape</th><td><span class="opt pick">single structured-output call per action <small>simpler, reliable overnight</small></span><span class="opt wont">tool-using loop <small>get_profile, get_graph_neighbors, propose_step, grade_answer</small></span></td></tr>
+    </table>
+  </div>
+  <div class="panel code"><span class="cm">// the domain, modelled with enums</span>
+<span class="kw">enum</span> <span class="ty">StepState</span> { Todo, Done(<span class="ty">Evidence</span>), Skipped(<span class="ty">Reason</span>), Dropped }
+<span class="kw">enum</span> <span class="ty">GapKind</span>   { Transfers, FalseFriend, New }
+<span class="kw">enum</span> <span class="ty">Goal</span>      { Role, Project, Stack }
+
+<span class="cm">// skill graph loaded once from skills.json with serde, shared in Axum state;</span>
+<span class="cm">// gap analysis is pure functions over it, with unit tests</span>
+<span class="kw">struct</span> <span class="ty">AppState</span> { graph: <span class="ty">Arc</span>&lt;<span class="ty">SkillGraph</span>&gt;, <span class="cm">/* ... */</span> }
+
+<span class="cm">// errors become user-facing degraded states, never a 500 page</span>
+<span class="at">#[derive(thiserror::Error)]</span>
+<span class="kw">enum</span> <span class="ty">AgentError</span> { Timeout, RateLimited, BadJson, Upstream }
+
+<span class="cm">// API key: only from an environment variable read at startup,</span>
+<span class="cm">// never stored, never logged ("never keep a secret")</span></div>
+</section>
+
+<!-- T7 CHAOS -->
+<section class="tech" id="t7" data-crumb="chaos_engineering">
+  <div class="sec-head">
+    <div class="num">technique 07 / 14</div>
+    <div class="loc"><span class="arr">--&gt;</span> ideas.md:74</div>
+    <h2>Chaos Engineering</h2>
+    <div class="treat">Break the agent feature on purpose. Flip the fault switch and watch the step degrade, never disappear.</div>
+  </div>
+  <div class="chaos">
+    <div class="panel switch" role="radiogroup" aria-label="Fault injection">
+      <div class="envline" id="envline">AGENT_FAULT= cargo run</div>
+      <label><input type="radio" name="fault" value="none" checked> none <span class="muted">(agent healthy)</span></label>
+      <label><input type="radio" name="fault" value="timeout"> timeout</label>
+      <label><input type="radio" name="fault" value="badjson"> badjson</label>
+      <label><input type="radio" name="fault" value="hallucinate"> unknown skill id</label>
+      <label><input type="radio" name="fault" value="grading"> grading fails</label>
+      <label><input type="radio" name="fault" value="breaker"> N failures in a row</label>
+      <p class="small muted" style="margin:8px">A query param or env var, so the demo video can show failure behaviour on demand.</p>
+    </div>
+    <div class="panel sim" aria-live="polite">
+      <div class="bar"><b>Step 4: try / catch vs Result and ?</b><span class="badge b-agent" id="srcbadge">source: agent</span></div>
+      <div class="banner ok" id="simbanner">Agent online. Personalised bridge note attached.</div>
+      <div id="simbody" class="small">Personalised note: you lean on try/catch around fetch calls; in Rust the error is part of the return type, and <code>?</code> passes it up.</div>
+      <div class="trace" id="simtrace">tutor.annotate(path_v3) -&gt; Ok(Annotation) in 1.2s</div>
+    </div>
+  </div>
+  <div class="extras">
+    <div class="card"><div class="dom">cache</div>Cache the last good annotation per path version, so a later failure shows stale-but-labelled content instead of nothing.</div>
+    <div class="card"><div class="dom">source badge</div>Every agent output tagged <span class="badge b-graph">graph</span> <span class="badge b-agent">agent</span> <span class="badge b-cache">cache</span> so the judge sees exactly what the LLM changed.</div>
+    <div class="card"><div class="dom">circuit breaker</div>After N failures the app stops calling for a cooldown and says so, rather than making every click slow.</div>
+  </div>
+</section>
+
+<!-- T8 REVERSE BRAINSTORMING -->
+<section class="tech" id="t8" data-crumb="reverse_brainstorming">
+  <div class="sec-head">
+    <div class="num">technique 08 / 14</div>
+    <div class="loc"><span class="arr">--&gt;</span> ideas.md:83</div>
+    <h2>Reverse Brainstorming</h2>
+    <div class="treat">How would we make this fail the judges? Each failure is a lint; each inversion is the compiler's help line.</div>
+  </div>
+  <div class="lints">
+<div class="panel diag diag-wrap"><span class="w">warning</span><span class="b">: a chat box bolted on a CRUD app</span>
+  <span class="p">=</span> <span class="h">help</span>: the agent must change a core capability's output, not sit beside it</div>
+<div class="panel diag diag-wrap"><span class="w">warning</span><span class="b">: a beautiful path for skills unrelated to the graph</span>
+  <span class="p">=</span> <span class="h">help</span>: every step cites the graph node(s) it closes</div>
+<div class="panel diag diag-wrap"><span class="w">warning</span><span class="b">: unidiomatic Rust full of unwrap and clone</span>
+  <span class="p">=</span> <span class="h">help</span>: Result everywhere, the ? operator, newtypes for ids, clippy clean, a few unit tests on gap logic</div>
+<div class="panel diag diag-wrap"><span class="w">warning</span><span class="b">: demo cannot show path change</span>
+  <span class="p">=</span> <span class="h">help</span>: a one-click "change goal" and "remove skill" that visibly rebases the path with a diff</div>
+<div class="panel diag diag-wrap"><span class="w">warning</span><span class="b">: demo needs a working key and the network</span>
+  <span class="p">=</span> <span class="h">help</span>: offline mode is a first-class feature, not an error</div>
+<div class="panel diag diag-wrap"><span class="w">warning</span><span class="b">: overbuilding overnight</span>
+  <span class="p">=</span> <span class="h">help</span>: cut every extension until the five capabilities are recorded on video</div>
+  </div>
+</section>
+
+<!-- T9 ROLE PLAYING -->
+<section class="tech" id="t9" data-crumb="role_playing">
+  <div class="sec-head">
+    <div class="num">technique 09 / 14</div>
+    <div class="loc"><span class="arr">--&gt;</span> ideas.md:90</div>
+    <h2>Role Playing</h2>
+    <div class="treat">Three people sit in the same chair in turn. Pick one.</div>
+  </div>
+  <div class="tabs" role="tablist" aria-label="Roles">
+    <button class="btn" role="tab" aria-selected="true" aria-pressed="true" aria-controls="r1" id="tb1">the judge</button>
+    <button class="btn" role="tab" aria-selected="false" aria-pressed="false" aria-controls="r2" id="tb2">Proxify talent manager</button>
+    <button class="btn" role="tab" aria-selected="false" aria-pressed="false" aria-controls="r3" id="tb3">the learner at 2am</button>
+  </div>
+  <div class="panel tabpanel" role="tabpanel" id="r1" aria-labelledby="tb1">
+    <h3>Wants to see it in three minutes</h3>
+    <div class="storyboard">
+      <div class="sb-cell"><b>0:00</b>profile</div>
+      <div class="sb-cell"><b>0:35</b>gaps, with add / remove</div>
+      <div class="sb-cell"><b>1:10</b>path</div>
+      <div class="sb-cell"><b>1:45</b>progress, plus rebase</div>
+      <div class="sb-cell"><b>2:20</b>agent on and off</div>
+    </div>
+    <p class="small muted">Script the video around one persona's journey. (Timings illustrative.)</p>
+    <h3 style="margin-top:14px">Reading the code, wants</h3>
+    <div class="mods"><span>graph</span><span>profile</span><span>gap</span><span>path</span><span>progress</span><span>agent</span><span class="web">web</span></div>
+    <p class="small">Small modules; domain types free of web concerns; tests on the pure core.</p>
+  </div>
+  <div class="panel tabpanel" role="tabpanel" id="r2" aria-labelledby="tb2" hidden>
+    <h3>A reusable picture of which known skills transfer to which stacks</h3>
+    <p>The transfer map is valuable beyond one learner.</p>
+    <svg viewBox="0 0 600 120" style="width:100%;height:auto" aria-hidden="true">
+      <g font-family="ui-monospace,Menlo,monospace" font-size="11">
+        <rect x="10" y="10" width="110" height="24" rx="5" fill="var(--ts-soft)"/><text x="65" y="26" text-anchor="middle" fill="var(--ts)">TypeScript</text>
+        <rect x="480" y="10" width="110" height="24" rx="5" fill="var(--rust-soft)"/><text x="535" y="26" text-anchor="middle" fill="var(--rust)">Rust</text>
+        <path d="M120 22 C 300 22, 300 22, 480 22" stroke="var(--t-ok)" stroke-width="6" opacity=".6" fill="none"/>
+        <path d="M120 22 C 300 60, 300 60, 480 22" stroke="var(--t-ff)" stroke-width="4" opacity=".6" fill="none"/>
+        <path d="M120 22 C 300 100, 300 100, 480 22" stroke="var(--t-new)" stroke-width="2" opacity=".6" fill="none"/>
+        <text x="300" y="16" text-anchor="middle" fill="var(--t-ok)">transfers</text>
+        <text x="300" y="56" text-anchor="middle" fill="var(--t-ff)">false friends</text>
+        <text x="300" y="96" text-anchor="middle" fill="var(--t-new)">new ground</text>
+      </g>
+    </svg>
+    <h3 style="margin-top:12px">Estimated time to productive in the new stack</h3>
+    <p>Derived from how many steps are skipped as transfers.</p>
+  </div>
+  <div class="panel tabpanel" role="tabpanel" id="r3" aria-labelledby="tb3" hidden>
+    <h3>One next step on screen, not the whole map</h3>
+    <p>The home screen is "next step"; the map is one tap away.</p>
+    <h3 style="margin-top:12px">"I already know this"</h3>
+    <p>The agent challenges the claim with one quick question, rather than just trusting or ignoring it.</p>
+  </div>
+</section>
+
+<!-- T10 CROSS-POLLINATION -->
+<section class="tech" id="t10" data-crumb="cross_pollination">
+  <div class="sec-head">
+    <div class="num">technique 10 / 14</div>
+    <div class="loc"><span class="arr">--&gt;</span> ideas.md:97</div>
+    <h2>Cross-Pollination</h2>
+    <div class="treat">Imports from other crates. Each one brings a single item, and one deliberately does not.</div>
+  </div>
+  <div class="panel uses"><span class="kw">use</span> <span class="p">fitness_apps</span>::readiness;               <span class="cm">// how ready you are for the goal right now</span>
+<span class="cm">// use fitness_apps::streak;                // a streak is wrong for an overnight build</span>
+<span class="kw">use</span> <span class="p">code_review</span>::inline_comments;         <span class="cm">// evidence reviewed like a PR; agent comments on your snippet</span>
+<span class="kw">use</span> <span class="p">flight_simulators</span>::checkride;         <span class="cm">// end of a cluster: three predictions in a row marks it done</span>
+<span class="kw">use</span> <span class="p">airline_status</span>::carry_over;          <span class="cm">// "credited from previous path" when the goal changes</span>
+<span class="kw">use</span> <span class="p">duolingo</span>::placement_test;            <span class="cm">// optional 5-question quiz to verify claimed levels, skip steps</span></div>
+</section>
+
+<!-- T11 SHIP IN 60 -->
+<section class="tech" id="t11" data-crumb="ship_in_60_minutes">
+  <div class="sec-head">
+    <div class="num">technique 11 / 14</div>
+    <div class="loc"><span class="arr">--&gt;</span> ideas.md:103</div>
+    <h2>Ship in 60 Minutes</h2>
+    <div class="treat">The overnight cut. A clock, a keep list and a pile of struck-through ambitions.</div>
+  </div>
+  <div class="panel timeline">
+    <svg viewBox="0 0 640 90" role="img" aria-label="Timeline from session start 22:08 Tuesday to deadline 09:00 Wednesday">
+      <g font-family="ui-monospace,Menlo,monospace" font-size="11">
+        <rect x="20" y="36" width="600" height="14" rx="7" fill="var(--bg2)" stroke="var(--line)"/>
+        <rect x="20" y="36" width="12" height="14" rx="7" fill="var(--rust)"/>
+        <g fill="var(--ink2)"><text x="20" y="72">Tue 22:08</text><text x="290" y="72">midnight</text><text x="620" y="72" text-anchor="end">Wed 09:00 CET</text></g>
+        <path d="M296 30 V56" stroke="var(--ink2)" stroke-dasharray="2 3"/>
+        <text x="20" y="22" fill="var(--rust)" font-weight="700">one night of build time</text>
+        <path d="M620 26 V60" stroke="var(--err)" stroke-width="2"/>
+      </g>
+    </svg>
+  </div>
+  <div class="clock" style="margin-top:14px">
+    <ul class="keep">
+      <li>One seeded persona (TS dev, goal Rust) plus the ability to create one more profile. No auth.</li>
+      <li>A hand-written transfer table: about 15 TS concepts mapped to Rust counterparts with <code>GapKind</code>, as a static Rust/TOML file. The agent personalises it; it does not invent it.</li>
+      <li>A Rust node added to the in-memory graph at load time, so gap analysis works without editing the provided file.</li>
+      <li>Path shape for the demo: 8 to 12 steps; each = title, known anchor, difference, one check question.</li>
+      <li>Plain forms plus a sprinkle of htmx; no client build step. <code>cargo run</code> is the only command in the README.</li>
+    </ul>
+    <div>
+      <div class="panel" style="padding:14px">
+        <b class="small">single SQLite file, three tables</b>
+        <div class="schema">
+          <div class="tbl"><b>profiles</b><span>skills json</span></div>
+          <div class="tbl"><b>path_versions</b><span>v1, v2, ...</span></div>
+          <div class="tbl"><b>evidence</b><span>proofs</span></div>
+        </div>
+      </div>
+      <div class="panel" style="padding:14px;margin-top:12px">
+        <b class="small">cut</b>
+        <ul class="cut" style="margin-top:8px"><li>accounts</li><li>multiple languages</li><li>content hosting</li><li>spaced repetition</li><li>analytics</li></ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- T12 KILL THE CROWN JEWEL -->
+<section class="tech" id="t12" data-crumb="kill_the_crown_jewel">
+  <div class="sec-head">
+    <div class="num">technique 12 / 14</div>
+    <div class="loc"><span class="arr">--&gt;</span> ideas.md:111</div>
+    <h2>Kill the Crown Jewel</h2>
+    <div class="treat">Remove the LLM entirely. What is left must still deliver all five capabilities, and that baseline is exactly the failure mode. Build it first.</div>
+  </div>
+  <div class="kill">
+    <button class="toggle" type="button" role="switch" aria-checked="false" id="agenttoggle"><span class="trk"></span><span id="agentlbl">agent: off</span></button>
+    <div class="ba">
+      <div class="card" id="cardbase"><div class="dom"><span class="badge b-graph">graph</span> baseline, always on</div>
+        <p>Graph plus transfer table deliver: profile, gap analysis, learning path, progress check, and the deterministic annotation.</p>
+        <p class="small muted">No key. No network. Same step on screen.</p>
+      </div>
+      <div class="card dim" id="cardagent"><div class="dom"><span class="badge b-agent">agent</span> what only the LLM adds</div>
+        <ul class="adds">
+          <li>reading free-text evidence</li>
+          <li>personalised "why this differs for you" notes</li>
+          <li>grading open answers</li>
+          <li>proposing skills from pasted text</li>
+          <li>explaining the path diff in plain words</li>
+        </ul>
+      </div>
+    </div>
+    <p class="small muted">Make that difference the demo moment: toggle the agent off and on on the same step and show the before and after.</p>
+  </div>
+</section>
+
+<!-- T13 CONCEPT BLENDING -->
+<section class="tech" id="t13" data-crumb="concept_blending">
+  <div class="sec-head">
+    <div class="num">technique 13 / 14</div>
+    <div class="loc"><span class="arr">--&gt;</span> ideas.md:115</div>
+    <h2>Concept Blending</h2>
+    <div class="treat">Two parts in, one new thing out. Four equations.</div>
+  </div>
+  <div class="blends">
+    <div class="card"><div class="eq"><span class="x">path</span><span class="op">+</span><span class="x">changelog</span><span class="op">=</span><span class="r">path history</span></div>A path with a visible history of versions, each with an agent-written "why it changed" note.</div>
+    <div class="card"><div class="eq"><span class="x">profile</span><span class="op">+</span><span class="x">compiler</span><span class="op">=</span><span class="r">profile lint</span></div>
+<div class="diag diag-wrap" style="padding:8px 0 0;font-size:12.5px"><span class="w">warning</span>: you claim React expert but no TypeScript generics
+  <span class="p">=</span> <span class="h">help</span>: verify?</div></div>
+    <div class="card"><div class="eq"><span class="x">gap analysis</span><span class="op">+</span><span class="x">diff view</span><span class="op">=</span><span class="r">gaps as a unified diff</span></div>
+      <div class="diff" style="margin-top:6px"><div class="hd">gaps: TypeScript...Rust</div>
+        <span class="l c">context lines are what transfers</span>
+        <span class="l a">skills to gain</span>
+        <span class="l d">skills you chose to drop</span>
+      </div></div>
+    <div class="card"><div class="eq"><span class="x">progress check</span><span class="op">+</span><span class="x">rustc</span><span class="op">=</span><span class="r">compiler-error predictions</span></div>Check questions written as predictions of rustc errors, teaching to read rustc errors, which is itself the most transferable Rust skill.</div>
+  </div>
+</section>
+
+<!-- T14 SUBMISSION DOCS -->
+<section class="tech" id="t14" data-crumb="submission_docs">
+  <div class="sec-head">
+    <div class="num">technique 14 / 14</div>
+    <div class="loc"><span class="arr">--&gt;</span> ideas.md:121 <span class="muted">(after line 120: the user resumed interactively)</span></div>
+    <h2>Submission Docs as Product</h2>
+    <div class="treat">README, worklog and agent files are not paperwork at the end. They are a deliverable, staged like any other change.</div>
+  </div>
+  <div class="docs">
+    <div>
+      <div class="panel tree" aria-label="Planned repository changes as git status"><span class="cm">$ git status --short   # planned</span>
+<span class="M"> M</span> README.md                 <span class="cm"># challenge brief -&gt; product README</span>
+<span class="R">R </span> README.md -&gt; docs/CHALLENGE.md <span class="cm"># brief kept for agents</span>
+<span class="A">A </span> AGENTS.md                 <span class="cm"># or CLAUDE.md: layout, idioms, tests</span>
+<span class="M"> M</span> .worklog/README.md        <span class="cm"># About your build + D1..D6</span>
+<span class="A">A </span> docs/demo-script.md       <span class="cm"># 3-minute video storyboard</span>
+<span class="M"> M</span> Cargo.toml                <span class="cm"># description, license, rust-version</span>
+<span class="cm">   .claude/  _bmad/          # submitted as agent files, scrubbed</span></div>
+
+      <div class="panel gitlog" style="margin-top:12px" aria-label="Seed decisions as commit log with trailers"><span class="cm">$ git log --grep "Decision:" --format="%h %s%n    %(trailers)"</span>
+<span class="h">d1</span> Rust + axum server-rendered UI
+    <span class="t">Decision: D1</span>
+<span class="h">d2</span> graph-first deterministic planner, LLM as enrichment
+    <span class="t">Decision: D2</span>
+<span class="h">d3</span> Rust node grafted onto the graph at load time
+    <span class="t">Decision: D3</span>
+<span class="h">d4</span> Tutor trait with offline fallback and fault injection
+    <span class="t">Decision: D4</span>
+<span class="h">d5</span> SQLite via sqlx
+    <span class="t">Decision: D5</span>
+<span class="h">d6</span> path versions with rebase diff
+    <span class="t">Decision: D6</span>
+<span class="cm"># logged as built, same commit as the first code; log kept under 200 lines</span></div>
+    </div>
+
+    <div>
+      <div class="panel readme">
+        <div class="rh">README.md (planned structure)</div>
+        <div class="rb">
+          <h4>skillpath</h4>
+          <ol>
+            <li>one-line pitch</li>
+            <li>stack: Rust, axum, askama, sqlx / SQLite</li>
+            <li>run locally: <code>cargo run</code>, zero secrets, starts offline in graph-only mode; <code>ANTHROPIC_API_KEY</code> turns the agent on; <code>AGENT_FAULT=timeout|badjson</code> shows failure handling</li>
+            <li>five capabilities mapped to screens</li>
+            <li>agent feature and failure modes; fault injection</li>
+            <li>tests, repo layout</li>
+            <li>links to worklog and video</li>
+          </ol>
+          <table class="captable" aria-label="Five capabilities table sketch">
+            <tr><th>capability</th><th>module</th></tr>
+            <tr><td>skill profile</td><td><code>profile</code></td></tr>
+            <tr><td>gap analysis (add / remove)</td><td><code>gap</code></td></tr>
+            <tr><td>learning path</td><td><code>path</code></td></tr>
+            <tr><td>progress check, incl. path change</td><td><code>progress</code></td></tr>
+            <tr><td>agent feature, incl. LLM failure</td><td><code>agent</code></td></tr>
+          </table>
+          <p class="small muted" style="margin-top:8px">Mirrors the judges' table; each row points to the route and the module that implements it, so judges can verify quickly. (Module names from the role-playing round.)</p>
+        </div>
+      </div>
+
+      <div class="panel" style="padding:14px;margin-top:12px">
+        <b class="small">pre-submit checklist</b>
+        <ul class="checklist" style="margin-top:8px">
+          <li><input type="checkbox" id="c1"><label for="c1">"About your build" filled in <code>.worklog/README.md</code>: Rust, web UI, Claude Code with Opus 5.5, Claude via HTTP, extensions</label></li>
+          <li><input type="checkbox" id="c2"><label for="c2">worklog example block deleted; log under 200 lines</label></li>
+          <li><input type="checkbox" id="c3"><label for="c3"><code>Decision: Dn</code> trailer on every carrying commit; verified with <code>git log --grep</code></label></li>
+          <li><input type="checkbox" id="c4"><label for="c4">session logs scrubbed of paths, emails and account IDs</label></li>
+          <li><input type="checkbox" id="c5"><label for="c5">AGENTS.md: module layout, idioms (no unwrap outside tests, thiserror, clippy clean), how to run tests</label></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel conflict" style="margin-top:14px" aria-label="Merge conflict with an earlier superseded brainstorm and its resolution"><span class="cm"># _bmad-output/_superseded-manual-brainstorm conflicts in places</span>
+<span class="mk">&lt;&lt;&lt;&lt;&lt;&lt;&lt; superseded manual brainstorm</span>
+<span class="ours">a generic sat-nav for any stack</span>
+<span class="mk">=======</span>
+<span class="theirs">a TS-to-Rust differences course</span>
+<span class="mk">&gt;&gt;&gt;&gt;&gt;&gt;&gt; this session</span>
+<span class="res">resolved:</span> keep the generic engine with home-stack bridge notes; TS -&gt; Rust is the demo persona</div>
+</section>
+
+</div><!-- /wrap -->
+
+<!-- CONVERGENCE -->
+<section class="climax" id="converge" data-crumb="converge">
+  <div class="wrap">
+    <div class="loc"><span class="arr">--&gt;</span> ideas.md:135 <span class="muted">converge: Affinity Clustering, then MoSCoW</span></div>
+    <h2 style="margin:8px 0 6px">Convergence</h2>
+    <p class="treat">Fourteen techniques collapse into seven crates, one solution, four priorities and a single build order.</p>
+
+    <div class="clusters">
+      <div class="cl"><span class="L">A</span><div>differences course / translation framing<span class="crate">t1 t3 t4</span></div></div>
+      <div class="cl"><span class="L">B</span><div>graph-first deterministic core<span class="crate">t1 t11 t12</span></div></div>
+      <div class="cl"><span class="L">C</span><div>versioned path + rebase diff<span class="crate">t1 t3 t13</span></div></div>
+      <div class="cl"><span class="L">D</span><div>evidence-based progress<span class="crate">t1 t2 t10</span></div></div>
+      <div class="cl"><span class="L">E</span><div>agent as enrichment, with first-class failure<span class="crate">t7 t8 t12</span></div></div>
+      <div class="cl"><span class="L">F</span><div>idiomatic Rust architecture<span class="crate">t6 t8 t9</span></div></div>
+      <div class="cl docs-cl"><span class="L">G</span><div><b>submission docs</b><span class="crate">t14</span></div></div>
+      <div class="cl" style="border-style:dashed;align-items:center"><span class="small muted mono">crate labels: where each cluster's ideas came from</span></div>
+    </div>
+
+    <div class="solution">
+      <div class="fin">    Finished release [optimized] SOLUTION</div>
+      <div class="name"><span>skillpath</span></div>
+      <p>A <b>differences course</b> web app in Rust. A graph-first planner over skills.json produces gaps and a path; each step is tagged relative to the home stack; the agent personalises and grades; path changes rebase with a visible diff; everything works offline.</p>
+      <div class="pipeline">
+        <span>skills.json</span><span>+ Rust graft</span><span>gaps</span><span>path</span>
+        <span class="k-ok">Transfers</span><span class="k-ff">FalseFriend</span><span class="k-new">New</span>
+        <span>agent personalises + grades</span><span>rebase diff</span><span>offline</span>
+      </div>
+    </div>
+
+    <div class="panel moscow" aria-label="MoSCoW priorities as a Rust match expression">
+      <div class="arm-h"><span class="kw">match</span> priority {</div>
+
+      <div class="arm must">
+        <div class="arm-h">    <span class="ty">Must</span> =&gt; [</div>
+        <ul>
+          <li><span class="cap">skill profile</span>skills, level 1-5, years, goal <code>Role | Project | Stack</code>, stored in SQLite</li>
+          <li><span class="cap">gap analysis</span>from skills.json (goal node + ancestors minus known); Rust node grafted at load time; user add / remove gaps</li>
+          <li><span class="cap">learning path</span>topological order of gaps; each step with known anchor, difference, GapKind, one check question; head-start count shown first</li>
+          <li><span class="cap">progress check</span>derived from the evidence log; next step on the home screen; goal change or gap edit creates a new path version shown as a rebase diff (kept / dropped / inserted)</li>
+          <li><span class="cap">agent feature</span>Tutor trait (Claude over reqwest): personalised bridge notes + grading open answers; timeout, bad JSON and unknown skill ids handled; source badge graph / agent / cache; <code>AGENT_FAULT</code> switch for the demo</li>
+          <li class="docs-must"><span class="flag">DOCS ARE SCOPE</span><span class="cap">submission docs</span><b>README.md rewritten as the product README</b> (stack, <code>cargo run</code>, env vars, capabilities table, failure modes); <b>challenge brief moved</b> to docs/CHALLENGE.md; <b>.worklog/README.md filled</b> with About your build, and D1..D6 logged as built.
+            <div class="docfiles"><code>README.md</code><code>docs/CHALLENGE.md</code><code>.worklog/README.md</code><code>D1..D6</code></div>
+          </li>
+        </ul>
+        <div class="arm-h">    ],</div>
+      </div>
+
+      <div class="arm should">
+        <div class="arm-h">    <span class="ty">Should</span> =&gt; [</div>
+        <ul>
+          <li>agent proposes skills from pasted package.json or CV text (accept / reject)</li>
+          <li>"explain it in my terms" button</li>
+          <li>agent-written "why the path changed" note</li>
+          <li>cached last-good annotation</li>
+        </ul>
+        <div class="arm-h">    ],</div>
+      </div>
+
+      <div class="arm could">
+        <div class="arm-h">    <span class="ty">Could</span> =&gt; [</div>
+        <ul>
+          <li>profile lint</li><li>placement quiz</li><li>compiler-error prediction questions</li><li>circuit breaker</li><li>readiness score</li><li>htmx partial swaps</li>
+        </ul>
+        <div class="arm-h">    ],</div>
+      </div>
+
+      <div class="arm wont">
+        <div class="arm-h">    <span class="ty">WontThisTime</span> =&gt; [</div>
+        <ul>
+          <li>accounts / auth</li><li>Leptos hydration</li><li>tool-using agent loop</li><li>spaced repetition</li><li>analytics</li><li>multiple personas beyond one seed + one created</li>
+        </ul>
+        <div class="arm-h">    ],</div>
+      </div>
+      <div class="arm-h">}</div>
+    </div>
+
+    <div class="panel build" id="build" aria-label="Build order">
+      <div class="small muted" style="margin-bottom:8px">$ cargo build --order   <span class="mono">(build order, line 147)</span></div>
+      <div class="row"><span class="verb">Compiling</span><span class="what">domain + graph + gap <span class="muted">(pure, tested)</span></span></div>
+      <div class="row"><span class="verb">Compiling</span><span class="what">SQLite profile</span></div>
+      <div class="row"><span class="verb">Compiling</span><span class="what">path + versions / diff</span></div>
+      <div class="row"><span class="verb">Compiling</span><span class="what">axum / askama pages</span></div>
+      <div class="row"><span class="verb">Compiling</span><span class="what">Tutor trait with Offline impl</span></div>
+      <div class="row"><span class="verb">Compiling</span><span class="what">Claude impl + fault injection</span></div>
+      <div class="row docs"><span class="verb">Documenting</span><span class="what">README / worklog / AGENTS.md</span></div>
+      <div class="row"><span class="verb">Recording</span><span class="what">demo script and recording</span></div>
+      <div class="meter"><i id="meter"></i></div>
+      <div class="done" id="builddone">    Finished. Five capabilities on video, docs in the same tree.</div>
+      <button class="btn" type="button" id="rebuild" style="margin-top:10px">cargo build again</button>
+    </div>
+  </div>
+</section>
+
+<!-- SYNTHESIS -->
+<section class="synth" id="synthesis" data-crumb="synthesis">
+  <div class="wrap">
+    <div class="loc"><span class="arr">--&gt;</span> ideas.md:148</div>
+    <h2 style="margin:8px 0 6px">Synthesis</h2>
+    <p class="treat">Four merge commits. Branches that were explored separately turned out to be the same idea.</p>
+    <div class="ins">
+      <div class="insight">
+        <svg viewBox="0 0 400 110" aria-hidden="true"><g font-family="ui-monospace,Menlo,monospace" font-size="11"><path d="M20 25 H150 C 200 25, 210 55, 260 55 H380" stroke="var(--ts)" stroke-width="3" fill="none"/><path d="M20 85 H150 C 200 85, 210 55, 260 55" stroke="var(--rust)" stroke-width="3" fill="none"/><circle cx="260" cy="55" r="8" fill="var(--panel)" stroke="var(--t-ok)" stroke-width="3"/><text x="20" y="16" fill="var(--ts)">Kill the Crown Jewel</text><text x="20" y="104" fill="var(--rust)">Chaos Engineering</text><text x="276" y="45" fill="var(--t-ok)">same code</text></g></svg>
+        <div class="n">note: merged</div>
+        <p class="q">The offline baseline and the LLM failure path are the same code. Build the graph-only path first and the scored "LLM fails" criterion is satisfied by construction.</p>
+      </div>
+      <div class="insight">
+        <svg viewBox="0 0 400 110" aria-hidden="true"><g font-family="ui-monospace,Menlo,monospace" font-size="11"><path d="M20 18 H140 C 190 18, 200 55, 250 55 H380" stroke="var(--ts)" stroke-width="3" fill="none"/><path d="M20 55 H250" stroke="var(--t-ff)" stroke-width="3" fill="none"/><path d="M20 92 H140 C 190 92, 200 55, 250 55" stroke="var(--rust)" stroke-width="3" fill="none"/><circle cx="250" cy="55" r="8" fill="var(--panel)" stroke="var(--t-ok)" stroke-width="3"/><text x="20" y="12" fill="var(--ts)">versioned path</text><text x="20" y="49" fill="var(--t-ff)">derived progress</text><text x="20" y="106" fill="var(--rust)">git rebase</text><text x="266" y="45" fill="var(--t-ok)">one idea</text></g></svg>
+        <div class="n">note: merged</div>
+        <p class="q">Versioned path, derived progress and the git rebase analogy are one idea. Progress never corrupts because it is recomputed against each path version, and the diff view is the "what happens if the path changes" demo moment.</p>
+      </div>
+      <div class="insight docs-ins">
+        <svg viewBox="0 0 400 110" aria-hidden="true"><g font-family="ui-monospace,Menlo,monospace" font-size="11"><path d="M20 25 H150 C 200 25, 210 55, 260 55 H380" stroke="var(--note)" stroke-width="3" fill="none"/><path d="M20 85 H150 C 200 85, 210 55, 260 55" stroke="var(--rust)" stroke-width="3" fill="none"/><circle cx="260" cy="55" r="8" fill="var(--panel)" stroke="var(--t-ok)" stroke-width="3"/><text x="20" y="16" fill="var(--note)">README capabilities table</text><text x="20" y="104" fill="var(--rust)">judging criteria</text><text x="276" y="45" fill="var(--t-ok)">scored work</text></g></svg>
+        <div class="n">note: merged</div>
+        <p class="q">The README capabilities table is itself a judging aid. It is where the five capabilities, the idiomatic-Rust story and the failure modes get named, so docs work is scored work, not overhead.</p>
+      </div>
+      <div class="insight">
+        <svg viewBox="0 0 400 110" aria-hidden="true"><g font-family="ui-monospace,Menlo,monospace" font-size="11"><path d="M20 25 H150 C 200 25, 210 55, 260 55 H380" stroke="var(--t-ff)" stroke-width="3" fill="none"/><path d="M20 85 H150 C 200 85, 210 55, 260 55" stroke="var(--ts)" stroke-width="3" fill="none"/><circle cx="260" cy="55" r="8" fill="var(--panel)" stroke="var(--t-ok)" stroke-width="3"/><text x="20" y="16" fill="var(--t-ff)">false-friends table</text><text x="20" y="104" fill="var(--ts)">the author's own learning</text><text x="276" y="45" fill="var(--t-ok)">the theme</text></g></svg>
+        <div class="n">note: merged</div>
+        <p class="q">The TS to Rust false-friends table is both the product's differentiator and evidence of the author's own learning in the far stack, which is the theme of the challenge.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div><span class="fin">    Finished</span> brainstorm in one evening, Tue 8 Dec 2026</div>
+    <div>source: _bmad-output/brainstorm-agentic-learning-path/ideas.md</div>
+    <div>next: <span style="color:var(--rust)">cargo run</span>, and write the README in the same tree</div>
+  </div>
+</footer>
+</main>
+
+<script>
+(function(){
+  var root=document.documentElement;
+  var reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // theme toggle
+  var saved=null; try{saved=localStorage.getItem('skillpath-theme');}catch(e){}
+  if(saved) root.setAttribute('data-theme',saved);
+  document.getElementById('theme').addEventListener('click',function(){
+    var cur=root.getAttribute('data-theme');
+    if(!cur){cur=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}
+    var next=cur==='dark'?'light':'dark';
+    root.setAttribute('data-theme',next);
+    try{localStorage.setItem('skillpath-theme',next);}catch(e){}
+  });
+
+  // hero terminal
+  var lns=document.querySelectorAll('#term .ln');
+  lns.forEach(function(l,i){ if(reduce){l.classList.add('on');} else setTimeout(function(){l.classList.add('on');},180+i*260); });
+
+  // progress + crumb
+  var prog=document.getElementById('prog'), crumb=document.getElementById('crumb');
+  var secs=[].slice.call(document.querySelectorAll('[data-crumb]'));
+  function onScroll(){
+    var h=document.documentElement; var max=h.scrollHeight-h.clientHeight;
+    prog.style.width=(max>0?(h.scrollTop/max*100):0)+'%';
+    var cur='brainstorm.md';
+    for(var i=0;i<secs.length;i++){ if(secs[i].getBoundingClientRect().top<120) cur='mod '+secs[i].getAttribute('data-crumb'); }
+    crumb.textContent=cur;
+  }
+  window.addEventListener('scroll',onScroll,{passive:true}); onScroll();
+
+  // assumption reversal view
+  var rg=document.getElementById('revgrid');
+  document.querySelectorAll('[data-rev]').forEach(function(b){
+    b.addEventListener('click',function(){
+      rg.classList.remove('only-old','only-new');
+      var m=b.getAttribute('data-rev'); if(m!=='both') rg.classList.add(m);
+      document.querySelectorAll('[data-rev]').forEach(function(x){x.setAttribute('aria-pressed',x===b?'true':'false');});
+    });
+  });
+
+  // quiz
+  var qmsg=document.getElementById('quizmsg');
+  document.querySelectorAll('#quiz button').forEach(function(b){
+    b.addEventListener('click',function(){
+      document.querySelectorAll('#quiz button').forEach(function(x){x.className='';});
+      if(b.getAttribute('data-ok')==='1'){b.className='right';qmsg.textContent='Right: Option<u32> is not a number; handle None first. Evidence logged.';}
+      else{b.className='wrong';qmsg.textContent='Your TypeScript instinct: undefined + 1 runs. Rust refuses to compile it.';}
+    });
+  });
+
+  // chaos simulator
+  var S={
+    none:{badge:['agent','b-agent'],cls:'ok',banner:'Agent online. Personalised bridge note attached.',
+      body:'Personalised note: you lean on try/catch around fetch calls; in Rust the error is part of the return type, and <code>?</code> passes it up.',
+      trace:'tutor.annotate(path_v3) -> Ok(Annotation) in 1.2s'},
+    timeout:{badge:['graph','b-graph'],cls:'warn',banner:'Agent offline, showing the graph path.',
+      body:'Graph-only path rendered immediately. Known anchor: try / catch. Difference: errors are values in Result. GapKind: FalseFriend.',
+      trace:'tokio::time::timeout(..) elapsed\n-> AgentError::Timeout\n-> render deterministic annotation (no 500 page)'},
+    badjson:{badge:['graph','b-graph'],cls:'warn',banner:'Agent reply could not be parsed. Retried once, then fell back.',
+      body:'Deterministic annotation from the transfer table is shown instead. If a last good annotation exists for this path version, it is shown labelled as cache.',
+      trace:'serde_json::from_str::<Annotation>(..) -> Err\n-> retry with repair prompt -> Err\n-> AgentError::BadJson -> fallback'},
+    hallucinate:{badge:['agent','b-agent'],cls:'info',banner:'Agent mentioned a skill that is not in the graph.',
+      body:'Every skill id the agent returns is validated against SkillGraph. Unknown ones appear as <b>suggested additions</b> you must accept.',
+      trace:'graph.contains(id) == false\n-> moved to suggested_additions (pending user accept)'},
+    grading:{badge:['pending','b-pending'],cls:'warn',banner:'Answer saved as pending review.',
+      body:'Grading failed during the progress check. Your answer is accepted provisionally and never lost. <button class="mini-btn" type="button">retry grading</button>',
+      trace:'tutor.grade(answer) -> Err(Upstream)\n-> evidence stored with state = PendingReview'},
+    breaker:{badge:['cache','b-cache'],cls:'info',banner:'Agent paused after repeated failures. Cooling down; not calling for now.',
+      body:'Last good annotation for this path version, labelled as cache. Clicks stay fast instead of waiting on a failing upstream.',
+      trace:'circuit breaker: open (N failures)\n-> skip calls until cooldown ends\n-> serve cache, else graph'}
+  };
+  var envNames={none:'',timeout:'timeout',badjson:'badjson',hallucinate:'unknown-skill',grading:'grading',breaker:'repeat'};
+  var badge=document.getElementById('srcbadge'),banner=document.getElementById('simbanner'),body=document.getElementById('simbody'),trace=document.getElementById('simtrace'),env=document.getElementById('envline');
+  document.querySelectorAll('input[name=fault]').forEach(function(r){
+    r.addEventListener('change',function(){
+      var s=S[r.value];
+      badge.textContent='source: '+s.badge[0]; badge.className='badge '+s.badge[1];
+      banner.className='banner '+s.cls; banner.textContent=s.banner;
+      body.innerHTML=s.body; trace.textContent=s.trace;
+      env.textContent='AGENT_FAULT='+envNames[r.value]+' cargo run';
+    });
+  });
+
+  // role tabs
+  var tabs=[].slice.call(document.querySelectorAll('[role=tab]'));
+  tabs.forEach(function(t){
+    t.addEventListener('click',function(){
+      tabs.forEach(function(x){
+        var on=x===t; x.setAttribute('aria-selected',on); x.setAttribute('aria-pressed',on);
+        document.getElementById(x.getAttribute('aria-controls')).hidden=!on;
+      });
+    });
+  });
+
+  // agent toggle
+  var at=document.getElementById('agenttoggle'),al=document.getElementById('agentlbl'),ca=document.getElementById('cardagent');
+  at.addEventListener('click',function(){
+    var on=at.getAttribute('aria-checked')!=='true';
+    at.setAttribute('aria-checked',on); al.textContent='agent: '+(on?'on':'off');
+    ca.classList.toggle('dim',!on);
+  });
+
+  // build order animation
+  var rows=[].slice.call(document.querySelectorAll('#build .row')),meter=document.getElementById('meter'),done=document.getElementById('builddone');
+  var timers=[];
+  function runBuild(){
+    timers.forEach(clearTimeout); timers=[];
+    rows.forEach(function(r){r.classList.remove('on');}); meter.style.width='0'; done.classList.remove('on');
+    if(reduce){rows.forEach(function(r){r.classList.add('on');});meter.style.width='100%';done.classList.add('on');return;}
+    rows.forEach(function(r,i){ timers.push(setTimeout(function(){ r.classList.add('on'); meter.style.width=((i+1)/rows.length*100)+'%'; },400+i*450)); });
+    timers.push(setTimeout(function(){done.classList.add('on');},400+rows.length*450+200));
+  }
+  document.getElementById('rebuild').addEventListener('click',runBuild);
+  if('IntersectionObserver' in window){
+    var fired=false;
+    new IntersectionObserver(function(es){ es.forEach(function(e){ if(e.isIntersecting&&!fired){fired=true;runBuild();} }); },{threshold:.3}).observe(document.getElementById('build'));
+  } else runBuild();
+})();
+</script>
+</body>
+</html>
