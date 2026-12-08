@@ -73,3 +73,4 @@ Verify: on a fresh clone with no env vars, `cargo run`, open the printed URL, cr
 
 - Setup folded in (user brief): axum, tokio, askama and sqlx with SQLite migrations; the Tailwind standalone CLI generating the stylesheet from templates; the vendored htmx file served as a static asset. The SQLite database file stays out of git.
 - Open question: only the Stack goal picker is mocked; how Role and Project goals map to graph nodes is unsettled (owner: user). Store all three kinds; gaps for Role and Project follow the user's answer.
+- From story 1 review: PathHistory::propose appends an identical version on ChangeGoal to the current goal; the goal form should treat an unchanged goal as a no-op (see deferred-work.md).
