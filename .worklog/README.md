@@ -90,7 +90,7 @@ Copy the block below once per decision.
 - **Choice:** our own object-safe `Tutor` trait (`note`, `grade`, boxed `Send` futures, infallible, every result labelled with a `Source`), held in the app state as `Arc<dyn Tutor>`. `OfflineTutor` ships now: notes from the transfer table's "what differs" text, grades from its answer index, and a self-check for graph-skill steps, all `source: graph`. `ClaudeTutor` with the bounded loop (at most 4 read-only tool rounds, then one structured `TutorReply`) comes in story 4 behind the same trait. The trait and both tutors compile only into the server, never into the WASM bundle.
 - **Why:** it scored 4.5 against rig-core's 3.4 in the evaluation: the failure mapping and the domain types are code we write anyway, one call per action needs no framework, and we found no ready-made bounded agent runner in rig-core. The trait keeps rig-core addable later. Trade-off: we write the request and response types, the repair retry and the loop ourselves.
 - **Agent's role:** the agent wrote the trait, `OfflineTutor` and the step check pages from the story plan, which fixed the trait shape, the self-check for steps with no transfer concept and the rule that steps, order and states come from the planner (INV-2). A grep in the acceptance criteria checks that the web layer names `OfflineTutor` only where the app state is built.
-- **Commits:** *(this story's commit, filled in after it lands)*
+- **Commits:** `f002cee`
 - **Looking back:** *(to fill in at the end)*
 
 ### D5. SQLite through sqlx, with runtime queries and append-only version rows
@@ -114,7 +114,7 @@ Copy the block below once per decision.
 - **Choice:** `PathHistory` is an append-only list of `PathVersion`s. `apply(edit)` returns a new version, and `dry_run(edit)` returns a kept/dropped/inserted diff without creating one. Evidence is keyed by a stable `StepKey` plus the version it was recorded in; states for version n count evidence from versions up to n.
 - **Why:** carry-over needs no copying, earlier versions never change, and the same `PathEdit` serves forms and Tutor proposals. Trade-off: states are recomputed on every render, which is cheap at this size.
 - **Agent's role:** the agent implemented versions, diff and derived states from the plan. Which steps to skip was a product call made during the build: a false friend is not "known" even when its TypeScript anchor is, so only `Transfers` concepts with a known anchor are skipped.
-- **Commits:** `547497b`
+- **Commits:** `547497b`, `f002cee`
 - **Looking back:** *(to fill in at the end)*
 
 ---
