@@ -241,12 +241,6 @@ mod server {
         }
         // INV-2: the multiple-choice outcome comes from the graph, whatever the review says.
         let grade = state.tutor.grade(step, choice).await;
-        let review = if explanation.is_empty() {
-            Review::Unavailable
-        } else {
-            let ctx = tutor_context(state, sel, state.db.load_evidence(sel.id).await?);
-            state.tutor.review(&ctx, step, choice, explanation).await
-        };
         let answer = Answer {
             id: 0,
             evidence: Evidence {
@@ -259,8 +253,14 @@ mod server {
             feedback: Some(grade.feedback),
             source: Some(grade.source),
         };
+        // Store the answer first, so a review that fails or a dropped request never loses
+        // it, and the review's context includes the answer being graded.
         let id = state.db.append_evidence(sel.id, &answer).await?;
-        store_review(state, id, review).await?;
+        if !explanation.is_empty() {
+            let ctx = tutor_context(state, sel, state.db.load_evidence(sel.id).await?);
+            let review = state.tutor.review(&ctx, step, choice, explanation).await;
+            store_review(state, id, review).await?;
+        }
         Ok(format!("{page}?result={}", result_code(grade.outcome)))
     }
 

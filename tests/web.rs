@@ -1839,6 +1839,8 @@ fn rate_limit_serves_the_cached_note() {
         )
         .await;
         remove.assert_redirect("/gaps?created=2");
+        // The tool round and its single-call fallback are both rate limited.
+        model.push(Err(AgentError::RateLimited));
         model.push(Err(AgentError::RateLimited));
         let page = get(&app.router, "/path?step=1", None).await;
         assert_eq!(page.status, StatusCode::OK);

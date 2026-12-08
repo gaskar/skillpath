@@ -3,14 +3,14 @@ title: 'The Tutor personalises and grades through Claude and degrades cleanly'
 type: feature
 ticket: '4'
 created: '2026-12-09'
-status: built
+status: in-review
 baseline_revision: '729cda2a4f3ffa2d9990d7bbca63463714da7169'
 route: full
 route_source: auto
 risk: high
-review: ''
-review_source: ''
-lenses_ran: []
+review: quick
+review_source: pinned
+lenses_ran: [quick]
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
@@ -124,7 +124,7 @@ deferred: []
 - Spike: no `ANTHROPIC_API_KEY` overnight, so H1-H5 against the live API were **not run: no key overnight, user to try in the morning**. The model id and request shape come from the bundled Claude API reference (H4, checked 2026-12-09). The canary run reached the real endpoint and got `status 401`, which shows the headers and URL are accepted up to authentication; the body shape is not proven live.
 - `Notice` lives in the shared part of `src/web/mod.rs` (next to `Source`), since page data carries it into the hydrate build; `agent` re-exports it. `Verdict`, `Cite`, `Stale`, `Review`, `Suggestion`, `AgentStatus` and `TutorContext` are in `agent/mod.rs`.
 - Request and response content blocks stay raw `serde_json::Value`, so assistant content (thinking blocks with their signatures) goes back byte-for-byte; `Block` is only a read view. `ToolCall` is an adjacently tagged serde enum (`name`/`input`). `dry_run` takes `add`/`remove` (gap ids) or `goal` (`stack:<id>`, `role:<text>`, `project:<text>`) instead of a raw `PathEdit`, because the serde form of `Gap` is awkward for a model.
-- Round failure rule: `RateLimited` returns straight away (a second call would hit the same limit, and REQ-27 wants the cache); `Timeout`/`Upstream` with at least 0.5 s left fall back to the single call. A `refusal` stop reason maps to `Upstream`. The server-side refusal `fallbacks` parameter was not added (beta header, not in the plan's request shape).
+- Round failure rule: any failed round (timeout, 429, upstream) with at least 0.5 s left falls back to the single call (REQ-23); if that call fails too, its error decides the fallback (a second 429 ends in the cache path). A final reply that still asks for tools is repaired with only its text blocks kept, so the repair request has no unanswered `tool_use`. A `refusal` stop reason maps to `Upstream`. The server-side refusal `fallbacks` parameter was not added (beta header, not in the plan's request shape).
 - A tool round's final call keeps the tool definitions with `tool_choice: none`, because the history contains `tool_use` blocks; the single-call fallback sends no tools and puts the pre-fetched results in the user text.
 - `AppState::with_tutor` sets `agent_on` from `tutor.status() != Off`; `ShellData.agent_offline` drives the "Agent offline" chip and sidebar text. With `AGENT_FAULT` and no key, `main.rs` builds `ClaudeTutor` over `NoModel` (no network possible).
 - `retry_review` with an unknown, malformed or other profile's id, or an answer with no explanation, redirects to `/path?error=invalid` (that page's existing `invalid` copy). With `OfflineTutor` a retry stores nothing.

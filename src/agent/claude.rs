@@ -323,7 +323,6 @@ impl ClaudeTutor {
                 Request::new(system.clone(), messages.clone()).with_tools(tools.clone(), choice);
             let response = match self.call(&request, deadline).await {
                 Ok(response) => response,
-                Err(AgentError::RateLimited) => return Err(AgentError::RateLimited),
                 Err(_) => {
                     if deadline.saturating_duration_since(Instant::now()) < MIN_FALLBACK {
                         return Err(AgentError::Timeout);
@@ -402,7 +401,16 @@ impl ClaudeTutor {
         if let Ok(reply) = TutorReply::parse(&response.text_out()) {
             return Ok(reply);
         }
-        messages.push(Message::assistant(response.content));
+        // Keep only the text of the bad reply: a `tool_use` block with no `tool_result` after
+        // it would make the repair request invalid.
+        let text: Vec<Value> = response
+            .content
+            .into_iter()
+            .filter(|b| matches!(Block::read(b), Block::Text(_)))
+            .collect();
+        if !text.is_empty() {
+            messages.push(Message::assistant(text));
+        }
         messages.push(Message::user_text(
             "That reply could not be parsed. Reply again with only the JSON object described in \
              the instructions, and nothing else.",
@@ -569,7 +577,11 @@ impl ClaudeTutor {
                 goals.insert(key, add.clone());
                 split(&add, Source::Agent, None)
             }
-            Ok(TutorReply::Answer { cites, .. }) => split(&cites, Source::Agent, None),
+            Ok(TutorReply::Answer { cites, .. }) => {
+                let mut goals = self.goals.lock().unwrap_or_else(|e| e.into_inner());
+                goals.insert(key, cites.clone());
+                split(&cites, Source::Agent, None)
+            }
             Ok(TutorReply::Quiz { .. }) | Err(AgentError::BadJson) => empty(Notice::CouldNotRead),
             Err(AgentError::Timeout) => empty(Notice::Timeout),
             Err(AgentError::RateLimited | AgentError::Upstream(_)) => empty(Notice::Offline),
@@ -643,15 +655,15 @@ mod tests {
     #[test]
     fn the_loop_stops_after_four_tool_rounds() {
         let ctx = context();
-        let mut script: Vec<_> = (0..4).map(|i| tool(&format!("t{i}"))).collect();
-        script.push(answer("final"));
-        script.push(tool("t5"));
-        script.push(tool("t6"));
+        // The model asks for tools on all 6 responses it gets.
+        let mut script: Vec<_> = (0..6).map(|i| tool(&format!("t{i}"))).collect();
+        script.push(answer("unused"));
         let (model, tutor) = scripted(script);
-        let reply = block(Box::pin(tutor.run(&Intent::Note { n: 1 }, &ctx))).expect("reply");
-        assert!(matches!(reply, TutorReply::Answer { ref text, .. } if text == "final"));
+        let reply = block(Box::pin(tutor.run(&Intent::Note { n: 1 }, &ctx)));
+        // 4 tool rounds, the final call, then exactly one repair call: one outcome.
+        assert_eq!(reply, Err(AgentError::BadJson));
         let requests = model.requests();
-        assert_eq!(requests.len(), 5);
+        assert_eq!(requests.len(), 6);
         for r in &requests[..4] {
             assert_eq!(r.tool_choice, Some(ToolChoice::Auto));
         }
@@ -662,7 +674,40 @@ mod tests {
         assert_eq!(last.len(), 1 + 2 * MAX_TOOL_ROUNDS);
         assert_eq!(last[1].content[0]["type"], "thinking");
         assert_eq!(last[2].content[0]["type"], "tool_result");
-        assert_eq!(model.remaining(), 2);
+        // The repair request carries no unanswered tool_use block.
+        let repair = &requests[5];
+        assert_eq!(repair.tool_choice, Some(ToolChoice::None));
+        assert_eq!(repair.messages.len(), last.len() + 1);
+        assert!(
+            repair
+                .messages
+                .last()
+                .expect("repair")
+                .text()
+                .contains("could not be parsed")
+        );
+        let tool_uses = repair
+            .messages
+            .iter()
+            .flat_map(|m| &m.content)
+            .filter(|b| b["type"] == "tool_use")
+            .count();
+        let tool_results = repair
+            .messages
+            .iter()
+            .flat_map(|m| &m.content)
+            .filter(|b| b["type"] == "tool_result")
+            .count();
+        assert_eq!(tool_uses, tool_results);
+        assert_eq!(model.remaining(), 1);
+
+        // Four tool rounds, then a final answer: one reply.
+        let mut script: Vec<_> = (0..4).map(|i| tool(&format!("t{i}"))).collect();
+        script.push(answer("final"));
+        let (model, tutor) = scripted(script);
+        let reply = block(Box::pin(tutor.run(&Intent::Note { n: 1 }, &ctx))).expect("reply");
+        assert!(matches!(reply, TutorReply::Answer { ref text, .. } if text == "final"));
+        assert_eq!(model.requests().len(), 5);
         assert_eq!(tutor.status(), AgentStatus::On);
     }
 
@@ -772,10 +817,15 @@ mod tests {
     #[test]
     fn http_failures_map_to_their_errors() {
         let ctx = context();
-        let (model, tutor) = scripted(vec![Err(AgentError::RateLimited)]);
+        // A 429 round falls back to the single call like any failed round.
+        let (model, tutor) = scripted(vec![
+            Err(AgentError::RateLimited),
+            Err(AgentError::RateLimited),
+        ]);
         let reply = block(Box::pin(tutor.run(&Intent::Note { n: 1 }, &ctx)));
         assert_eq!(reply, Err(AgentError::RateLimited));
-        assert_eq!(model.requests().len(), 1);
+        assert_eq!(model.requests().len(), 2);
+        assert!(model.requests()[1].tools.is_empty());
         for status in ["status 500", "status 529"] {
             let (_, tutor) = scripted(vec![
                 Err(AgentError::Upstream(status.into())),
@@ -830,6 +880,7 @@ mod tests {
         let profile = ctx.profile.clone();
         let edit = crate::path::PathEdit::RemoveGap(crate::gap::Gap::Concept("ownership"));
         ctx.history.apply(&graph, &profile, &edit).expect("v2");
+        model.push(Err(AgentError::RateLimited));
         model.push(Err(AgentError::RateLimited));
         let note = block(tutor.note(&ctx, &step));
         assert_eq!(note.source, Source::Cache);
