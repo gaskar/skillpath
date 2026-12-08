@@ -46,8 +46,8 @@ The data lives in `skillpath.db`, a SQLite file created in the working directory
 run and seeded with one demo profile, "Sam (demo)" (TypeScript developer, goal Stack: Rust).
 The file is git-ignored; delete it to reset.
 
-`static/vendor/htmx.min.js` is committed. The stylesheet `static/app.css` is not generated yet, so
-the pages currently render unstyled *(planned: styling lands with the Leptos frontend)*. To build the CSS after changing a template, download the
+The stylesheet `static/app.css` and `static/vendor/htmx.min.js` are committed, so no other tools
+are needed. To rebuild the CSS after changing a template, download the
 [Tailwind CSS v3.4.17 standalone CLI](https://github.com/tailwindlabs/tailwindcss/releases/tag/v3.4.17)
 for your platform to `bin/tailwindcss` (git-ignored) and run:
 
