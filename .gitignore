@@ -1,1 +1,5 @@
 /target
+/_bmad/render/
+.env
+*.db
+*.db-*
