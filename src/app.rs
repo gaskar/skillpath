@@ -189,8 +189,8 @@ fn ModeChip(agent_on: bool) -> impl IntoView {
     }
 }
 
-const NAV_LINK: &str = "flex h-8 w-full items-center gap-2 rounded-md px-2 text-sm hover:bg-sidebar-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
-const NAV_LINK_CURRENT: &str = "flex h-8 w-full items-center gap-2 rounded-md px-2 text-sm hover:bg-sidebar-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring bg-sidebar-accent font-medium text-foreground";
+const NAV_LINK: &str = "flex h-8 max-lg:h-11 w-full items-center gap-2 rounded-md px-2 text-sm hover:bg-sidebar-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+const NAV_LINK_CURRENT: &str = "flex h-8 max-lg:h-11 w-full items-center gap-2 rounded-md px-2 text-sm hover:bg-sidebar-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring bg-sidebar-accent font-medium text-foreground";
 
 /// The sidebar body, shared by the desktop sidebar and the phone sheet.
 #[component]

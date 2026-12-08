@@ -42,7 +42,7 @@ pub fn button_classes(variant: ButtonVariant, size: ButtonSize) -> String {
     };
     let size = match size {
         ButtonSize::Default => "h-9 px-4 py-2",
-        ButtonSize::Sm => "h-8 px-3 text-xs",
+        ButtonSize::Sm => "h-8 max-lg:h-11 px-3 text-xs",
         ButtonSize::Xs => "h-7 px-2 text-xs max-lg:h-11",
         ButtonSize::Icon => "size-9",
     };

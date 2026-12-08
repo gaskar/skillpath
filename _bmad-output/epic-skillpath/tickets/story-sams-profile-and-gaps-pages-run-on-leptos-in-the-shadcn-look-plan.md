@@ -8,11 +8,11 @@ baseline_revision: '20fe6220f95f3d7e8270ffba3bd205106741d5f5'
 route: full
 route_source: auto
 risk: high
-review: ''
-review_source: ''
-lenses_ran: []
+review: quick
+review_source: pinned
+lenses_ran: [quick]
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - _bmad-output/epic-skillpath/tickets/story-sams-profile-and-gaps-pages-run-on-leptos-in-the-shadcn-look.md
   - _bmad-output/decision-record-leptos-frontend/decision-record-leptos-frontend.md
@@ -129,6 +129,18 @@ Fallback scope (only if the gate fails): keep askama pages, switch nothing to Le
 
 ## Review Triage Log
 
+### 2026-12-09 — Review pass
+- verdicts: 8 findings (the stash bullet split into two) — high 0, medium 2, low 5, false 1, maybe-false 0
+- findings:
+  - `[false]` `[reject]` Flash maps gain a `conflict` entry despite the Never rule on the flash code-to-message map — the story's REQ-08 conflict line requires an error alert, and the matrix row maps the unique violation to a flash code; the three existing codes and messages are unchanged, so no existing mapping changed.
+  - `[low]` `[patch]` `maxlength` on name, goal text and notes silently truncates input, so story 2's too-long messages never show — removed the attributes (1ac696d); test asserts they are absent.
+  - `[low]` `[reject]` The conflict test calls `commit_version` directly; no test drives a conflict through `save_profile`'s goal-change store — the matrix row is covered by the `commit_version` retry test plus the alert rendering, and `save_profile` uses the same `commit_version` and unique-violation check; adding an end-to-end race harness is more than a direct correction.
+  - `[medium]` `[patch]` Phone tap targets under the 44 px rule of EXPERIENCE.md (level radios, Xs buttons, switcher select, Remove label; also goal-kind radios, nav links, Sm buttons) — `max-lg:` 44 px sizes added (1ac696d plus the finalize commit), CSS regenerated; widths re-checked at 390/1440 px on all three pages, `scrollWidth == innerWidth`.
+  - `[low]` `[patch]` No `Field` component, and `TextField`'s `aria-label` overrides the visible label as the accessible name — renamed to `Field`; `aria-label` only where no visible label exists (1ac696d); test asserts none on `name` and `goal_text`.
+  - `[medium]` `[patch]` The rejected-form stash is not tied to a profile, so `?invalid=<id>` after a switch shows and can save another profile's values — `StashedForm` carries the profile id and `profile_page` ignores a mismatched entry (1ac696d); regression test added.
+  - `[low]` `[reject]` Stash entries have no per-entry size cap (64 full bodies in memory) — local single-user app behind axum's default body limit; unlikely in everyday use and a cap adds a new guard.
+  - `[low]` `[patch]` Worklog D1 Commits lists only `77c0ca1` though `96a2649` is also tagged — both listed (1ac696d).
+
 ## Design Notes
 
 - **No-JS form errors (REQ-04):** a server function's return value is lost on a plain-form redirect. Keep validation in `ProfileForm::validate`; on failure, either return a typed error that leptos 0.8 encodes in the redirect URL (`__err`) and that the page reads back through the `ServerAction` value on SSR, or carry the rejected form in a short-lived signed/opaque server-side stash keyed by a query id. Choose whichever passes the REQ-04 integration test with JS off; never echo raw user text into the alert map.
@@ -153,3 +165,15 @@ Fallback scope (only if the gate fails): keep askama pages, switch nothing to Le
 **Manual checks:**
 - Headless Chrome at 390x844 and 1440x900 on the three pages: `scrollWidth <= innerWidth`, layout matches 02-profile / 03-gaps / 09-phone minus Tutor items.
 - JS disabled, then enabled: run every form on all three pages; console shows no hydration warnings or panics.
+
+## Auto Run Result
+
+Status: built
+
+- **Summary:** `/profile`, `/profile/new` and `/gaps` run on Leptos 0.8 SSR with hydration on axum via cargo-leptos 0.3.13, in the shadcn look inside the app shell, on story 2's unchanged `Db`. Five server functions behind `ActionForm`s work with JS off (plain post + redirect) and on. Fallback gate passed at 00:56 local; the fallback scope was not used.
+- **Commits:** 77c0ca1 (port, `Decision: D1`), 96a2649 (worklog hash, `Decision: D1`), 1ac696d (review fixes, `Decision: D1`), plus the finalize commit (remaining tap targets and this plan).
+- **Files changed:** `Cargo.toml` (features, Leptos 0.8 pins, cargo-leptos metadata, dev-profile debug settings for disk); `src/app.rs` (document, routes, shell); `src/ui.rs` (Button, Badge, Card, Field, Alert, Sheet, icons); `src/web/{mod,profile,gaps}.rs` (server functions, pages, stash, conflict retry); `src/main.rs`, `src/lib.rs` (leptos_axum startup, `hydrate` entry, `ssr` gating); `tests/web.rs` (17 tests on server-fn URLs); `tailwind.config.js`, `static/app.css`; `README.md`, `.worklog/README.md`; removed `templates/` and `static/vendor/htmx.min.js`.
+- **Review findings:** 8 rows — 5 patched (2 medium, 3 low), 0 deferred, 3 rejected (flash `conflict` entry: required by REQ-08, existing codes unchanged; conflict-through-`save_profile` test: same `commit_version` path, harness more than a direct fix; stash entry size: local app behind the body limit).
+- **Follow-up review recommended:** true (2 medium patched). Unverified risk: the JS-off and JS-on run of every form was not repeated in the browser after the stash and `Field` changes (only the web tests and the width check ran after them).
+- **Verification:** `cargo test --features ssr` (31 unit + 17 web) pass; both clippy commands clean; `cargo fmt --check` clean; core-module/`db.rs`/migrations/`skills.json` diff against baseline empty; README askama/htmx grep empty; `git log --grep="Decision: D1"` lists the story commits; widths at 390/1440 px `scrollWidth == innerWidth` on all three pages after the final CSS; INV-3 canary check passed (implementer).
+- **Residual risks:** wasm-bindgen CLI 0.2.130 was installed from crates.io because cargo-leptos could not reach GitHub (README notes it); the rejected-form stash is in memory and lost on restart; the local `skillpath.db` holds test profiles and versions (delete to reset); `/favicon.ico` 404 in the console.

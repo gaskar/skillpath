@@ -688,7 +688,7 @@ fn ProfileFields(form: ProfileForm, skills: Vec<SkillOption>, is_new: bool) -> i
         .map(|(value, label)| {
             let checked = form.kind_is(value);
             view! {
-                <label class="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1 text-sm font-medium hover:text-foreground has-[:checked]:bg-background has-[:checked]:text-foreground has-[:checked]:shadow">
+                <label class="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1 max-lg:min-h-11 text-sm font-medium hover:text-foreground has-[:checked]:bg-background has-[:checked]:text-foreground has-[:checked]:shadow">
                     <input
                         type="radio"
                         class="size-3.5 accent-[hsl(var(--primary))]"
