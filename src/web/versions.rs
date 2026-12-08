@@ -5,6 +5,7 @@ use leptos::prelude::*;
 use leptos_router::hooks::use_query_map;
 use serde::{Deserialize, Serialize};
 
+use super::Source;
 use super::path::KindBadge;
 use super::profile::ServerError;
 use crate::app::{Actions, Nav, Shell};
@@ -66,6 +67,9 @@ pub struct VersionsPageData {
     pub diff: Option<DiffView>,
     /// `from` or `to` named no version of the path.
     pub bad_params: bool,
+    /// "Why the path changed", when the shown `to` version came from an accepted Tutor
+    /// proposal: the agent's proposal text or the graph summary, with its source (REQ-41).
+    pub change_note: Option<(String, Source)>,
 }
 
 #[cfg(feature = "ssr")]
@@ -172,6 +176,10 @@ mod server {
             }
             None => None,
         };
+        let change_note = match &diff {
+            Some(d) => state.db.change_note(sel.id, d.to).await?,
+            None => None,
+        };
         let versions = history
             .versions()
             .iter()
@@ -188,6 +196,7 @@ mod server {
             versions,
             diff,
             bad_params,
+            change_note,
         })
     }
 }
@@ -232,16 +241,11 @@ pub fn VersionsPage() -> impl IntoView {
     }
 }
 
+/// Diff rows with a mono sign column: `=` kept, `+` inserted, `-` dropped. Shared by the
+/// version diff and the Tutor's proposal cards; `compact` uses the smaller card text.
 #[component]
-fn DiffCard(diff: DiffView, current: u32) -> impl IntoView {
-    let DiffView {
-        to,
-        rows,
-        kept,
-        inserted,
-        dropped,
-        ..
-    } = diff;
+pub fn DiffRows(rows: Vec<DiffRow>, #[prop(optional)] compact: bool) -> impl IntoView {
+    let size = if compact { "text-xs" } else { "text-sm" };
     let rows = rows
         .into_iter()
         .map(|row| {
@@ -278,7 +282,7 @@ fn DiffCard(diff: DiffView, current: u32) -> impl IntoView {
                 DiffChange::Dropped => "dropped",
             };
             view! {
-                <li class=format!("flex flex-wrap items-center gap-2 rounded-sm px-2 py-1 text-sm {line_class}")>
+                <li class=format!("flex flex-wrap items-center gap-2 rounded-sm px-2 py-1 {size} {line_class}")>
                     <span class=format!("w-3 shrink-0 font-mono font-bold {mark_class}") aria-hidden="true">{mark}</span>
                     <span class="sr-only">{label}</span>
                     <span class=title_class>{title}</span>
@@ -288,6 +292,19 @@ fn DiffCard(diff: DiffView, current: u32) -> impl IntoView {
             }
         })
         .collect_view();
+    view! { <ul class="space-y-0.5">{rows}</ul> }
+}
+
+#[component]
+fn DiffCard(diff: DiffView, current: u32) -> impl IntoView {
+    let DiffView {
+        to,
+        rows,
+        kept,
+        inserted,
+        dropped,
+        ..
+    } = diff;
     view! {
         <Card>
             <div class="flex flex-wrap items-center gap-3 px-5 pt-5">
@@ -305,7 +322,7 @@ fn DiffCard(diff: DiffView, current: u32) -> impl IntoView {
                 </span>
             </div>
             <div class="p-5 pt-3">
-                <ul class="space-y-0.5">{rows}</ul>
+                <DiffRows rows=rows/>
             </div>
             <div class="flex flex-wrap gap-2 border-t px-5 py-3">
                 <a href="/path" class=button_classes(ButtonVariant::Default, ButtonSize::Default)>
@@ -323,6 +340,7 @@ fn VersionsBody(page: VersionsPageData) -> impl IntoView {
         versions,
         diff,
         bad_params,
+        change_note,
     } = page;
     let heading = diff.as_ref().map_or_else(
         || "Path versions".to_string(),
@@ -407,20 +425,36 @@ fn VersionsBody(page: VersionsPageData) -> impl IntoView {
                 }
                 .into_any(),
             }}
-            {summary
-                .map(|s| {
-                    view! {
-                        <Card>
-                            <div class="space-y-2 p-5">
-                                <div class="flex flex-wrap items-center gap-2">
-                                    <h2 class="text-sm font-semibold">"Why the path changed"</h2>
-                                    <SourceBadge name="graph"/>
-                                </div>
-                                <p class="text-sm">{s}</p>
+            {match change_note {
+                Some((note, source)) => Some(view! {
+                    <Card>
+                        <div class="space-y-2 p-5" data-slot="change-note">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <h2 class="text-sm font-semibold">"Why the path changed"</h2>
+                                <SourceBadge name=source.as_str()/>
+                                <span class="text-xs text-muted-foreground">"From a Tutor proposal you accepted."</span>
                             </div>
-                        </Card>
-                    }
-                })}
+                            <p class="text-sm">{crate::ui::inline_code(note)}</p>
+                        </div>
+                    </Card>
+                }
+                .into_any()),
+                None => summary
+                    .map(|s| {
+                        view! {
+                            <Card>
+                                <div class="space-y-2 p-5">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <h2 class="text-sm font-semibold">"Why the path changed"</h2>
+                                        <SourceBadge name="graph"/>
+                                    </div>
+                                    <p class="text-sm">{s}</p>
+                                </div>
+                            </Card>
+                        }
+                        .into_any()
+                    }),
+            }}
             {diff.map(|d| view! { <DiffCard diff=d current=current/> })}
             <Card>
                 <h2 class="px-4 pt-4 text-sm font-semibold">"All versions"</h2>

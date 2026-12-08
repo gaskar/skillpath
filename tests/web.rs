@@ -19,6 +19,7 @@ use skillpath::graph::{SkillGraph, SkillId};
 use skillpath::path::PathEdit;
 use skillpath::profile::Goal;
 use skillpath::progress::{Evidence, Outcome, StepState, derive_states, next_step};
+use skillpath::web::chat::ItemView;
 use skillpath::web::{AppError, AppState, Commit, commit_version, router};
 use tempfile::TempDir;
 use tokio::runtime::Runtime;
@@ -234,6 +235,12 @@ const ADD_GAP: &str = "/api/add_gap";
 const REMOVE_GAP: &str = "/api/remove_gap";
 const SUBMIT_CHECK: &str = "/api/submit_check";
 const RETRY_REVIEW: &str = "/api/retry_review";
+const SEND: &str = "/api/send_message";
+const ACCEPT: &str = "/api/accept_proposal";
+const REJECT: &str = "/api/reject_proposal";
+const RECHECK: &str = "/api/recheck_proposal";
+const QUIZ: &str = "/api/answer_quiz";
+const RETRY_MESSAGE: &str = "/api/retry_message";
 
 /// Sam's profile form as the page renders it, with the goal fields replaced.
 fn sam_form(goal: &[(&'static str, &str)]) -> Vec<(&'static str, String)> {
@@ -423,6 +430,65 @@ fn every_post_answers_with_a_redirect() {
         // Offline, the answer has no explanation to grade: an invalid retry, still a redirect.
         let retry = post(&app.router, RETRY_REVIEW, &[("evidence", "1".into())], None).await;
         retry.assert_redirect("/path?error=invalid");
+        // The Tutor's forms: the composer, the proposal decisions, a quiz and Retry.
+        let panel = get(&app.router, "/path?step=2&tutor=quiz", None).await;
+        assert!(
+            panel
+                .body
+                .contains(r#"<form action="/api/send_message" method="post""#)
+        );
+        let sent = say(&app, "/remove-gap concept:ownership", "/path").await;
+        sent.assert_redirect("/path?tutor=open");
+        let proposals = proposal_ids(&app).await;
+        let page = get(&app.router, "/path", None).await;
+        assert!(
+            page.body
+                .contains(r#"<form action="/api/accept_proposal" method="post""#)
+        );
+        assert!(
+            page.body
+                .contains(r#"<form action="/api/reject_proposal" method="post""#)
+        );
+        let reject = decide(&app, REJECT, proposals[0], "/path").await;
+        reject.assert_redirect("/path?tutor=open");
+        say(&app, "/quiz 1", "/").await;
+        let quiz_item = last_item(&app, "quiz").await;
+        let quiz = post(
+            &app.router,
+            QUIZ,
+            &[
+                ("item", quiz_item.to_string()),
+                ("choice", "0".into()),
+                ("next", "/".into()),
+            ],
+            None,
+        )
+        .await;
+        quiz.assert_redirect("/?tutor=open");
+        say(&app, "/goal project Rust web API with axum", "/").await;
+        let accept = decide(
+            &app,
+            ACCEPT,
+            *proposal_ids(&app).await.last().expect("one"),
+            "/",
+        )
+        .await;
+        accept.assert_redirect("/?tutor=open&created=4");
+        let recheck = decide(&app, RECHECK, proposals[0], "/").await;
+        recheck.assert_redirect("/?tutor=open&chat=invalid");
+        let retry_msg = post(
+            &app.router,
+            RETRY_MESSAGE,
+            &[("msg", "999".into()), ("next", "/path".into())],
+            None,
+        )
+        .await;
+        retry_msg.assert_redirect("/path?tutor=open&chat=invalid");
+        let palette = get(&app.router, "/palette?q=own", None).await;
+        assert_eq!(palette.status, StatusCode::OK);
+        for reply in [sent, reject, accept, recheck, quiz, retry_msg] {
+            assert_eq!(follow(&app, &reply, None).await.status, StatusCode::OK);
+        }
         for reply in [save, create, select, remove, add, submit, retry] {
             assert_eq!(follow(&app, &reply, None).await.status, StatusCode::OK);
         }
@@ -2108,5 +2174,823 @@ fn offline_shows_no_agent_parts() {
         assert!(!gaps.text().contains("Skills for your goal"));
         assert!(gaps.text().contains("Offline mode"));
         assert!(!gaps.text().contains("Agent offline"));
+    });
+}
+
+// ---------------------------------------------------------------------------------------
+// Story 5: the Tutor chat.
+
+/// Posts the composer as a plain form (`stream=0`) for Sam.
+async fn say(app: &App, text: &str, next: &str) -> Reply {
+    say_about(app, text, "", next).await
+}
+
+async fn say_about(app: &App, text: &str, context: &str, next: &str) -> Reply {
+    post(
+        &app.router,
+        SEND,
+        &[
+            ("text", text.to_string()),
+            ("context", context.to_string()),
+            ("next", next.to_string()),
+            ("stream", "0".to_string()),
+        ],
+        None,
+    )
+    .await
+}
+
+async fn decide(app: &App, uri: &str, id: i64, next: &str) -> Reply {
+    post(
+        &app.router,
+        uri,
+        &[("id", id.to_string()), ("next", next.to_string())],
+        None,
+    )
+    .await
+}
+
+/// Sam's thread as stored: (item id, item).
+async fn thread(app: &App) -> Vec<(i64, ItemView)> {
+    app.db
+        .load_thread(1)
+        .await
+        .expect("thread")
+        .into_iter()
+        .map(|row| (row.id, serde_json::from_str(&row.body).expect("item json")))
+        .collect()
+}
+
+async fn proposal_ids(app: &App) -> Vec<i64> {
+    app.db
+        .load_thread(1)
+        .await
+        .expect("thread")
+        .into_iter()
+        .filter_map(|row| row.proposal.map(|p| p.id))
+        .collect()
+}
+
+async fn last_item(app: &App, kind: &str) -> i64 {
+    app.db
+        .load_thread(1)
+        .await
+        .expect("thread")
+        .into_iter()
+        .rev()
+        .find(|row| row.kind == kind)
+        .map(|row| row.id)
+        .unwrap_or_else(|| panic!("no {kind} item"))
+}
+
+/// Sam's current step `n` (1-based): its key and title.
+async fn step(app: &App, n: usize) -> skillpath::path::Step {
+    let (_, history) = app
+        .db
+        .load_profile(&app.graph, 1)
+        .await
+        .expect("load")
+        .expect("profile");
+    history.current().steps[n - 1].clone()
+}
+
+/// The first step of Sam's path that is a transfer-table concept, with its position.
+async fn concept_step(app: &App, skip: usize) -> (usize, skillpath::path::Step) {
+    let (_, history) = app
+        .db
+        .load_profile(&app.graph, 1)
+        .await
+        .expect("load")
+        .expect("profile");
+    history
+        .current()
+        .steps
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s.concept.is_some())
+        .nth(skip)
+        .map(|(i, s)| (i + 1, s.clone()))
+        .expect("a concept step")
+}
+
+/// Stores a user message directly, as the composer does with `stream=1`.
+async fn store_message(app: &App, text: &str, context: Option<usize>) -> i64 {
+    let context = match context {
+        Some(n) => {
+            let s = step(app, n).await;
+            Some(skillpath::web::chat::ContextChip {
+                value: format!("step:{}", s.key),
+                label: format!("Step {n}"),
+                title: s.title,
+            })
+        }
+        None => None,
+    };
+    let item = ItemView::User {
+        text: text.to_string(),
+        context,
+        command: None,
+    };
+    let body = serde_json::to_string(&item).expect("json");
+    app.db
+        .append_chat_item(1, "user", &body)
+        .await
+        .expect("append")
+}
+
+/// `(event, data)` pairs of an SSE body.
+fn events(body: &str) -> Vec<(String, String)> {
+    body.split("\n\n")
+        .filter(|block| !block.trim().is_empty())
+        .filter_map(|block| {
+            let mut name = None;
+            let mut data = Vec::new();
+            for line in block.lines() {
+                if let Some(v) = line.strip_prefix("event:") {
+                    name = Some(v.trim().to_string());
+                } else if let Some(v) = line.strip_prefix("data:") {
+                    data.push(v.strip_prefix(' ').unwrap_or(v).to_string());
+                }
+            }
+            name.map(|n| (n, data.join("\n")))
+        })
+        .collect()
+}
+
+const CHAT_ANSWER: &str = r#"{"kind": "answer", "text": "Ownership moves the value, so `a` is unusable after the assignment to `b`.", "cites": [5000]}"#;
+
+// REQ-30: a message with a step context shows the chip and, offline, the graph answer with
+// its tool rows. An unknown context keeps the message with no chip.
+#[test]
+fn chat_message_carries_its_step_context() {
+    run(async {
+        let app = app().await;
+        let s = step(&app, 2).await;
+        let reply = say_about(
+            &app,
+            "why is `a` unusable",
+            &format!("step:{}", s.key),
+            "/path?step=2",
+        )
+        .await;
+        reply.assert_redirect("/path?step=2&tutor=open");
+        let page = follow(&app, &reply, None).await;
+        assert_eq!(page.status, StatusCode::OK);
+        let text = page.text();
+        assert!(text.contains(&format!("Step 2 {}", s.title)), "{text}");
+        assert!(text.contains("why is a unusable") || page.body.contains("why is `a` unusable"));
+        assert!(page.body.contains(r#"data-slot="tool-rows""#));
+        assert!(text.contains("read_step(2)"), "{text}");
+        assert!(text.contains("source: graph"));
+        let items = thread(&app).await;
+        assert!(
+            matches!(&items[0].1, ItemView::User { context: Some(c), .. } if c.label == "Step 2")
+        );
+        assert!(matches!(
+            &items.last().expect("reply").1,
+            ItemView::Agent {
+                source: skillpath::web::Source::Graph,
+                ..
+            }
+        ));
+
+        say_about(&app, "and this?", "step:concept:nope", "/").await;
+        let items = thread(&app).await;
+        let user = items.iter().rev().find_map(|(_, i)| match i {
+            ItemView::User { text, context, .. } => Some((text.clone(), context.clone())),
+            _ => None,
+        });
+        assert_eq!(user, Some(("and this?".to_string(), None)));
+    });
+}
+
+// REQ-30, REQ-36: entry links open the Sheet with the composer pre-filled; an empty thread
+// shows the starters and the offline info box.
+#[test]
+fn entry_links_prefill_the_composer() {
+    run(async {
+        let app = app().await;
+        let s = step(&app, 4).await;
+        let ask = get(&app.router, "/path?step=4&tutor=ask", None).await;
+        assert!(
+            ask.tag_with(r#"data-slot="tutor-sheet""#).contains(" open"),
+            "sheet open"
+        );
+        assert!(ask.text().contains(&format!("About Step 4 {}", s.title)));
+        assert!(
+            ask.text()
+                .contains("Changes only apply when you accept them.")
+        );
+        assert!(ask.text().contains(&format!("Ask about {}", s.title)));
+        assert!(
+            ask.body
+                .contains("Type / for commands, or search your path")
+        );
+        assert!(ask.text().contains("Offline mode"));
+        let skip = get(&app.router, "/path?step=4&tutor=skip", None).await;
+        assert!(skip.body.contains(">/skip 4</textarea>"), "skip prefill");
+        let explain = get(&app.router, "/?step=4&tutor=explain", None).await;
+        assert!(explain.body.contains(">/explain 4</textarea>"));
+        let bad = get(&app.router, "/path?step=99&tutor=skip", None).await;
+        assert_eq!(bad.status, StatusCode::OK);
+        assert!(!bad.body.contains("/skip 99"));
+        // The step pages link to the Tutor.
+        let path = get(&app.router, "/path?step=4", None).await;
+        assert!(
+            path.body.contains("/path?step=4&amp;tutor=ask")
+                || path.body.contains("/path?step=4&tutor=ask")
+        );
+        assert!(path.text().contains("I already know this"));
+        let home = get(&app.router, "/", None).await;
+        assert!(home.text().contains("Explain in my terms"));
+        // Without a `tutor` parameter the Sheet starts closed.
+        assert!(
+            !path
+                .tag_with(r#"data-slot="tutor-sheet""#)
+                .contains(" open")
+        );
+    });
+}
+
+// REQ-31: the SSE route streams tool rows, then the reply as tokens, then done, and stores
+// the reply. A message that is not pending gets `done` only.
+#[test]
+fn chat_stream_sends_tools_tokens_and_done() {
+    run(async {
+        let (model, tutor) = scripted(vec![
+            Ok(Response::tool_use(
+                "t1",
+                "read_profile",
+                serde_json::json!({}),
+            )),
+            answers(CHAT_ANSWER),
+        ]);
+        let app = agent_app(tutor).await;
+        let msg = store_message(&app, "why is `a` unusable", Some(2)).await;
+        let reply = get(&app.router, &format!("/chat/stream/{msg}"), None).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert!(
+            reply.headers[header::CONTENT_TYPE]
+                .to_str()
+                .expect("type")
+                .starts_with("text/event-stream")
+        );
+        let events = events(&reply.body);
+        let names: Vec<&str> = events.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(names.first(), Some(&"tool"), "{names:?}");
+        assert_eq!(names.last(), Some(&"done"));
+        assert!(!names.contains(&"error"));
+        let tool: serde_json::Value = serde_json::from_str(&events[0].1).expect("tool json");
+        assert_eq!(tool["name"], "read_profile");
+        assert_eq!(tool["ok"], true);
+        let tokens: Vec<&str> = events
+            .iter()
+            .filter(|(n, _)| n == "token")
+            .map(|(_, d)| d.as_str())
+            .collect();
+        assert!(tokens.len() > 1);
+        assert_eq!(
+            tokens.concat(),
+            "Ownership moves the value, so `a` is unusable after the assignment to `b`."
+        );
+        let done: serde_json::Value =
+            serde_json::from_str(&events.last().expect("done").1).expect("done json");
+        let items = thread(&app).await;
+        assert_eq!(done["item"], items.last().expect("item").0);
+        assert!(
+            matches!(&items.last().expect("reply").1, ItemView::Agent { reply_to: Some(m), source: skillpath::web::Source::Agent, .. } if *m == msg)
+        );
+        assert!(
+            items
+                .iter()
+                .any(|(_, i)| matches!(i, ItemView::ToolRows { .. }))
+        );
+        // The chat request holds the context step.
+        assert!(
+            model.requests()[0].messages[0]
+                .text()
+                .contains("Context: step 2")
+        );
+        // Answered: done only, and no second turn.
+        let again = get(&app.router, &format!("/chat/stream/{msg}"), None).await;
+        assert_eq!(again.status, StatusCode::OK);
+        let names: Vec<String> = events_names(&again.body);
+        assert_eq!(names, ["done"]);
+        let bad = get(&app.router, "/chat/stream/nope", None).await;
+        assert_eq!(events_names(&bad.body), ["done"]);
+        assert_eq!(model.requests().len(), 2);
+    });
+}
+
+fn events_names(body: &str) -> Vec<String> {
+    events(body).into_iter().map(|(n, _)| n).collect()
+}
+
+// REQ-31, INV-4: a timed-out turn streams the graph prefetch rows, the graph answer, the
+// notice as `error`, then `done`; 200, and the failure item with Retry is stored.
+#[test]
+fn chat_stream_failure_ends_with_error_then_done() {
+    run(async {
+        let model = Arc::new(ScriptedModel::new(vec![]));
+        let app = agent_app(ClaudeTutor::new(model.clone(), Some(Fault::Timeout))).await;
+        let msg = store_message(&app, "ownership", Some(2)).await;
+        let reply = get(&app.router, &format!("/chat/stream/{msg}"), None).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        let events = events(&reply.body);
+        let names: Vec<&str> = events.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(&names[..2], ["tool", "tool"], "{names:?}");
+        assert!(names.contains(&"token"));
+        assert_eq!(&names[names.len() - 2..], ["error", "done"]);
+        let error = &events[events.len() - 2].1;
+        assert_eq!(
+            error,
+            "The agent did not answer in 20 s. Showing the graph answer instead."
+        );
+        let items = thread(&app).await;
+        assert!(
+            matches!(&items.last().expect("failure").1, ItemView::Failure { msg: m, .. } if *m == msg)
+        );
+        assert!(model.requests().is_empty());
+        let page = get(&app.router, "/path", None).await;
+        assert!(
+            page.body
+                .contains(r#"<form action="/api/retry_message" method="post""#)
+        );
+    });
+}
+
+// REQ-31 (JavaScript off): `stream=0` runs the turn in the post and redirects to a page with
+// the complete reply, its tool rows and the `agent` badge.
+#[test]
+fn chat_reply_without_javascript() {
+    run(async {
+        let (_, tutor) = scripted(vec![
+            Ok(Response::tool_use(
+                "t1",
+                "read_profile",
+                serde_json::json!({}),
+            )),
+            answers(CHAT_ANSWER),
+        ]);
+        let app = agent_app(tutor).await;
+        let reply = say(&app, "why is `a` unusable", "/path").await;
+        assert_eq!(reply.status, StatusCode::FOUND);
+        reply.assert_redirect("/path?tutor=open");
+        let page = follow(&app, &reply, None).await;
+        let text = page.text();
+        assert!(
+            text.contains("is unusable after the assignment to"),
+            "{text}"
+        );
+        assert!(text.contains("source: agent"));
+        assert!(text.contains("read_profile"));
+    });
+}
+
+// INV-4 (plain post): a timeout stores the graph answer with the notice and Retry; the user
+// message is kept and the post redirects.
+#[test]
+fn chat_failure_without_javascript_offers_retry() {
+    run(async {
+        let model = Arc::new(ScriptedModel::new(vec![]));
+        let app = agent_app(ClaudeTutor::new(model.clone(), Some(Fault::Timeout))).await;
+        let reply = say(&app, "what is a borrow?", "/").await;
+        reply.assert_redirect("/?tutor=open");
+        let page = follow(&app, &reply, None).await;
+        let text = page.text();
+        assert!(
+            text.contains("The agent did not answer in 20 s. Showing the graph answer instead.")
+        );
+        assert!(text.contains("what is a borrow?"));
+        assert!(
+            page.body
+                .contains(r#"<form action="/api/retry_message" method="post""#)
+        );
+        let items = thread(&app).await;
+        let msg = items[0].0;
+        let retry = post(
+            &app.router,
+            RETRY_MESSAGE,
+            &[("msg", msg.to_string()), ("next", "/".into())],
+            None,
+        )
+        .await;
+        retry.assert_redirect("/?tutor=open");
+        // `/retry` reruns the last failed turn too.
+        say(&app, "/retry", "/").await;
+        let failures = thread(&app)
+            .await
+            .iter()
+            .filter(|(_, i)| matches!(i, ItemView::Failure { .. }))
+            .count();
+        assert_eq!(failures, 3);
+    });
+}
+
+// REQ-32, REQ-33, INV-1: an offline `/goal` proposal changes nothing until Accept; Accept
+// adds exactly one version, the decision and the version event; a second Accept is refused.
+#[test]
+fn accept_applies_one_version() {
+    run(async {
+        let app = app().await;
+        let reply = say(&app, "/goal project \"Rust web API with axum\"", "/path").await;
+        reply.assert_redirect("/path?tutor=open");
+        let page = follow(&app, &reply, None).await;
+        let text = page.text();
+        assert!(
+            text.contains("Change goal to Project: Rust web API with axum"),
+            "{text}"
+        );
+        assert!(text.contains("Dry run on v1:"));
+        assert!(
+            page.tag_with(r#"data-slot="proposal""#)
+                .contains("Proposal")
+        );
+        // INV-1: shown, not applied.
+        assert_eq!(versions(&app, 1).await, 1);
+        let id = proposal_ids(&app).await[0];
+        let accept = decide(&app, ACCEPT, id, "/path").await;
+        accept.assert_redirect("/path?tutor=open&created=2");
+        assert_eq!(versions(&app, 1).await, 2);
+        let (profile, _) = app
+            .db
+            .load_profile(&app.graph, 1)
+            .await
+            .expect("load")
+            .expect("sam");
+        assert_eq!(profile.goal, Goal::Project("Rust web API with axum".into()));
+        let page = follow(&app, &accept, None).await;
+        let text = page.text();
+        assert!(text.contains("Path v2 created ·"), "{text}");
+        assert!(page.body.contains("/path/versions?from=1&amp;to=2"));
+        assert!(text.contains("Accepted, created path v2."));
+        let again = decide(&app, ACCEPT, id, "/path").await;
+        again.assert_redirect("/path?tutor=open&chat=invalid");
+        assert_eq!(versions(&app, 1).await, 2);
+        let flash = follow(&app, &again, None).await;
+        assert!(
+            flash
+                .text()
+                .contains("That action does not apply any more.")
+        );
+    });
+}
+
+// REQ-34: Reject records the decision and leaves the path alone.
+#[test]
+fn reject_keeps_the_path() {
+    run(async {
+        let app = app().await;
+        say(&app, "/remove-gap concept:ownership", "/").await;
+        let id = proposal_ids(&app).await[0];
+        let reject = decide(&app, REJECT, id, "/").await;
+        reject.assert_redirect("/?tutor=open");
+        assert_eq!(versions(&app, 1).await, 1);
+        let page = follow(&app, &reject, None).await;
+        assert!(page.text().contains("Rejected. Your path is unchanged."));
+        let accept = decide(&app, ACCEPT, id, "/").await;
+        accept.assert_redirect("/?tutor=open&chat=invalid");
+        assert_eq!(versions(&app, 1).await, 1);
+    });
+}
+
+// REQ-34: the agent does not re-propose a rejected edit; the prompt lists it.
+#[test]
+fn a_rejected_edit_is_not_proposed_again() {
+    run(async {
+        let proposal = r#"{"kind": "proposal", "text": "You know ownership already.", "remove": "concept:ownership"}"#;
+        let (model, tutor) = scripted(vec![answers(proposal), answers(proposal)]);
+        let app = agent_app(tutor).await;
+        say(&app, "can I skip ownership?", "/").await;
+        let ids = proposal_ids(&app).await;
+        assert_eq!(ids.len(), 1);
+        decide(&app, REJECT, ids[0], "/").await;
+        say(&app, "really?", "/").await;
+        assert_eq!(proposal_ids(&app).await.len(), 1);
+        let last = thread(&app).await.pop().expect("reply").1;
+        assert!(
+            matches!(last, ItemView::Agent { ref text, .. } if text == "You know ownership already.")
+        );
+        let prompt = model.requests()[1].messages[0].text();
+        assert!(
+            prompt.contains("never propose again: remove concept:ownership"),
+            "{prompt}"
+        );
+        assert!(prompt.contains("user: can I skip ownership?"));
+    });
+}
+
+// REQ-35: a proposal made on v1 is out of date on v2: Accept is refused, Re-check makes a
+// fresh card on v2, and a re-check whose edit no longer applies answers why.
+#[test]
+fn out_of_date_proposals_are_rechecked() {
+    run(async {
+        let app = app().await;
+        say(&app, "/goal project Rust web API with axum", "/").await;
+        say(&app, "/remove-gap concept:ownership", "/").await;
+        let ids = proposal_ids(&app).await;
+        let removed = post(
+            &app.router,
+            REMOVE_GAP,
+            &[("gap", "concept:ownership".into())],
+            None,
+        )
+        .await;
+        removed.assert_redirect("/gaps?created=2");
+        let page = get(&app.router, "/", None).await;
+        let text = page.text();
+        assert!(
+            text.contains("Out of date: proposed on v1, your path is now v2."),
+            "{text}"
+        );
+        assert!(
+            page.body
+                .contains(r#"<form action="/api/recheck_proposal" method="post""#)
+        );
+        let stale = decide(&app, ACCEPT, ids[0], "/").await;
+        stale.assert_redirect("/?tutor=open&chat=stale");
+        assert_eq!(versions(&app, 1).await, 2);
+        let recheck = decide(&app, RECHECK, ids[0], "/").await;
+        recheck.assert_redirect("/?tutor=open");
+        let fresh = app
+            .db
+            .load_thread(1)
+            .await
+            .expect("thread")
+            .into_iter()
+            .rev()
+            .find_map(|r| r.proposal)
+            .expect("fresh");
+        assert_eq!(fresh.base_version, 2);
+        assert_eq!(fresh.decision, None);
+        assert_eq!(
+            app.db
+                .proposal(ids[0])
+                .await
+                .expect("p")
+                .expect("p")
+                .decision,
+            Some(skillpath::db::Decision::Rechecked)
+        );
+        // The removal no longer applies: a graph answer says why, no new card.
+        let before = proposal_ids(&app).await.len();
+        decide(&app, RECHECK, ids[1], "/").await;
+        assert_eq!(proposal_ids(&app).await.len(), before);
+        let last = thread(&app).await.pop().expect("answer").1;
+        assert!(
+            matches!(last, ItemView::Agent { ref text, .. } if text.contains("no longer applies to path v2")),
+            "{last:?}"
+        );
+        let accept = decide(&app, ACCEPT, fresh.id, "/").await;
+        accept.assert_redirect("/?tutor=open&created=3");
+    });
+}
+
+// REQ-36: every command is answered offline with no agent call.
+#[test]
+fn slash_commands_need_no_agent() {
+    run(async {
+        let model = Arc::new(ScriptedModel::new(vec![]));
+        let app = agent_app(ClaudeTutor::new(model.clone(), None)).await;
+        let (n, s) = concept_step(&app, 0).await;
+        say(&app, &format!("/explain {n}"), "/").await;
+        let explain = thread(&app).await.pop().expect("explain").1;
+        assert!(matches!(
+            explain,
+            ItemView::Explain {
+                ts: Some(_),
+                rust: Some(_),
+                ..
+            }
+        ));
+        say(&app, &format!("/quiz {n}"), "/").await;
+        let quiz = thread(&app).await.pop().expect("quiz").1;
+        assert!(matches!(quiz, ItemView::Quiz { ref title, skip: false, .. } if *title == s.title));
+        say(&app, "/add-gap skill:5000", "/").await;
+        say(&app, &format!("/remove-gap {}", s.key), "/").await;
+        assert_eq!(
+            proposal_ids(&app).await.len(),
+            1,
+            "skill:5000 is already a gap"
+        );
+        say(&app, "/evidence I wrote a React app in TypeScript", "/").await;
+        let evidence = thread(&app).await.pop().expect("evidence").1;
+        assert!(
+            matches!(evidence, ItemView::Agent { ref text, ref cites, .. } if text.contains("Profile proposals from evidence are not built") && !cites.is_empty())
+        );
+        say(&app, "/retry", "/").await;
+        let retry = thread(&app).await.pop().expect("retry").1;
+        assert!(
+            matches!(retry, ItemView::Agent { ref text, .. } if text.contains("no failed agent turn"))
+        );
+        say(&app, "/unknown", "/").await;
+        let unknown = thread(&app).await.pop().expect("usage").1;
+        assert!(
+            matches!(unknown, ItemView::Agent { ref text, .. } if text.contains("/explain") && text.contains("/remove-gap"))
+        );
+        say(&app, "/goal planet Mars", "/").await;
+        let usage = thread(&app).await.pop().expect("usage").1;
+        assert!(
+            matches!(usage, ItemView::Agent { ref text, .. } if text.starts_with("Usage: `/goal"))
+        );
+        assert!(model.requests().is_empty());
+        let page = get(&app.router, "/", None).await;
+        assert!(page.text().contains("TypeScript"));
+        assert!(page.body.contains(r#"data-slot="explain""#));
+        // Empty and over-long messages are not sent.
+        say(&app, "   ", "/")
+            .await
+            .assert_redirect("/?tutor=open&chat=empty");
+        say(&app, &"x".repeat(2001), "/")
+            .await
+            .assert_redirect("/?tutor=open&chat=long");
+    });
+}
+
+// REQ-40: `/skip` quizzes first. Right: an evidence row and a removal proposal. Wrong: an
+// evidence row, the step kept, help with `/explain`. A quiz answers once.
+#[test]
+fn skip_quizzes_before_proposing() {
+    run(async {
+        let app = app().await;
+        let (n, s) = concept_step(&app, 0).await;
+        say(&app, &format!("/skip {n}"), "/").await;
+        let quiz = last_item(&app, "quiz").await;
+        let right = skillpath::agent::check(&s).answer;
+        let answer = post(
+            &app.router,
+            QUIZ,
+            &[
+                ("item", quiz.to_string()),
+                ("choice", right.to_string()),
+                ("next", "/".into()),
+            ],
+            None,
+        )
+        .await;
+        answer.assert_redirect("/?tutor=open");
+        assert_eq!(app.db.load_evidence(1).await.expect("log").len(), 1);
+        let p = app
+            .db
+            .proposal(proposal_ids(&app).await[0])
+            .await
+            .expect("p")
+            .expect("p");
+        assert_eq!(p.edit, PathEdit::RemoveGap(s.gap));
+        let twice = post(
+            &app.router,
+            QUIZ,
+            &[
+                ("item", quiz.to_string()),
+                ("choice", right.to_string()),
+                ("next", "/".into()),
+            ],
+            None,
+        )
+        .await;
+        twice.assert_redirect("/?tutor=open&chat=invalid");
+        assert_eq!(app.db.load_evidence(1).await.expect("log").len(), 1);
+
+        let (m, t) = concept_step(&app, 1).await;
+        say(&app, &format!("/skip {m}"), "/").await;
+        let quiz = last_item(&app, "quiz").await;
+        let check = skillpath::agent::check(&t);
+        let wrong = (check.answer + 1) % check.options.len();
+        post(
+            &app.router,
+            QUIZ,
+            &[
+                ("item", quiz.to_string()),
+                ("choice", wrong.to_string()),
+                ("next", "/".into()),
+            ],
+            None,
+        )
+        .await
+        .assert_redirect("/?tutor=open");
+        assert_eq!(app.db.load_evidence(1).await.expect("log").len(), 2);
+        assert_eq!(proposal_ids(&app).await.len(), 1);
+        let help = thread(&app).await.pop().expect("help").1;
+        assert!(
+            matches!(help, ItemView::Agent { ref follow_ups, .. } if follow_ups[0].label == format!("/explain {m}"))
+        );
+        assert_eq!(versions(&app, 1).await, 1);
+    });
+}
+
+// REQ-41: the versions page shows the accepted proposal's note: the agent's text (`agent`)
+// or the graph summary (`graph`). A version from a form has no note.
+#[test]
+fn versions_show_the_change_note() {
+    run(async {
+        let proposal = r#"{"kind": "proposal", "text": "Your project is an axum API, so focus there.", "goal": "project:Rust web API with axum"}"#;
+        let (_, tutor) = scripted(vec![answers(proposal)]);
+        let app = agent_app(tutor).await;
+        // A version from a form has no note.
+        post(
+            &app.router,
+            REMOVE_GAP,
+            &[("gap", "concept:ownership".into())],
+            None,
+        )
+        .await
+        .assert_redirect("/gaps?created=2");
+        let page = get(&app.router, "/path/versions?from=1&to=2", None).await;
+        assert!(!page.body.contains(r#"data-slot="change-note""#));
+
+        say(&app, "/add-gap concept:ownership", "/").await;
+        let id = proposal_ids(&app).await[0];
+        decide(&app, ACCEPT, id, "/")
+            .await
+            .assert_redirect("/?tutor=open&created=3");
+        let page = get(&app.router, "/path/versions?from=2&to=3", None).await;
+        let text = page.text();
+        assert!(text.contains("Adds the gap Ownership and moves:"), "{text}");
+        assert!(text.contains("From a Tutor proposal you accepted."));
+        let note = &page.body[page.body.find(r#"data-slot="change-note""#).expect("note")..];
+        assert!(note[..600.min(note.len())].contains("graph"));
+
+        say(&app, "focus on axum", "/").await;
+        let id = *proposal_ids(&app).await.last().expect("agent proposal");
+        decide(&app, ACCEPT, id, "/")
+            .await
+            .assert_redirect("/?tutor=open&created=4");
+        let page = get(&app.router, "/path/versions?from=3&to=4", None).await;
+        let text = page.text();
+        assert!(text.contains("Why the path changed"));
+        assert!(
+            text.contains("Your project is an axum API, so focus there."),
+            "{text}"
+        );
+        let note = &page.body[page.body.find(r#"data-slot="change-note""#).expect("note")..];
+        assert!(note[..600.min(note.len())].contains("agent"));
+    });
+}
+
+// REQ-37: `/palette` is a server page: the Ask row (disabled offline), commands and go-to.
+#[test]
+fn palette_page_lists_ask_commands_and_go_to() {
+    run(async {
+        let app = app().await;
+        let page = get(&app.router, "/palette?q=own", None).await;
+        assert_eq!(page.status, StatusCode::OK);
+        let text = page.text();
+        let ask = text.find("Ask the Tutor").expect("ask row");
+        assert!(text.contains("Agent off. Graph answer below instead."));
+        assert!(page.body.contains(r#"aria-disabled="true""#));
+        let explain = text.find("/explain ").expect("command row");
+        assert!(ask < explain);
+        assert!(text.contains("Ownership and moves"));
+        assert!(page.body.contains(r#"href="/path?step="#));
+        let all = get(&app.router, "/palette", None).await;
+        for command in [
+            "/explain",
+            "/quiz",
+            "/skip",
+            "/goal",
+            "/add-gap",
+            "/remove-gap",
+            "/evidence",
+            "/retry",
+        ] {
+            assert!(all.text().contains(command), "{command}");
+        }
+        // Every page links to the palette.
+        assert!(
+            get(&app.router, "/", None)
+                .await
+                .body
+                .contains(r#"href="/palette""#)
+        );
+    });
+}
+
+// REQ-39: the thread, proposals with their status and version events survive a restart.
+#[test]
+fn the_thread_survives_a_restart() {
+    run(async {
+        let app = app().await;
+        say(&app, "/remove-gap concept:ownership", "/").await;
+        say(&app, "/goal project Rust web API with axum", "/").await;
+        let ids = proposal_ids(&app).await;
+        decide(&app, REJECT, ids[0], "/").await;
+        decide(&app, ACCEPT, ids[1], "/").await;
+        let before = app.db.load_thread(1).await.expect("thread");
+        let (_, db) = open_at(&app.path, app.graph.clone(), false).await;
+        let after = db.load_thread(1).await.expect("thread");
+        assert_eq!(before, after);
+        let kinds: Vec<&str> = after.iter().map(|r| r.kind.as_str()).collect();
+        assert_eq!(
+            kinds,
+            ["user", "proposal", "user", "proposal", "version_event"]
+        );
+        assert_eq!(
+            after[1].proposal.as_ref().and_then(|p| p.decision),
+            Some(skillpath::db::Decision::Rejected)
+        );
+        assert_eq!(
+            after[3].proposal.as_ref().and_then(|p| p.decision),
+            Some(skillpath::db::Decision::Accepted(2))
+        );
     });
 }

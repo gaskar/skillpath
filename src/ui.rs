@@ -259,22 +259,50 @@ pub fn Alert(variant: &'static str, children: Children) -> impl IntoView {
     }
 }
 
+/// Which side a [`Sheet`] opens from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SheetSide {
+    /// The menu: from the left, hidden from `lg` up, where the sidebar is always shown.
+    #[default]
+    Left,
+    /// The Tutor: from the right, hidden from `xl` up, where the Tutor column is shown. Its
+    /// toggle is fixed in the top bar's right corner; leave room for it there.
+    Right,
+}
+
 /// A side sheet for small screens: a `<details>` disclosure, so it opens without JavaScript.
-/// Hidden from `lg` up, where the sidebar is always shown.
+/// `open` renders it open (an entry link brought the learner here).
 #[component]
-pub fn Sheet(label: &'static str, children: Children) -> impl IntoView {
+pub fn Sheet(
+    label: &'static str,
+    #[prop(optional)] side: SheetSide,
+    #[prop(optional)] open: bool,
+    children: Children,
+) -> impl IntoView {
+    let (details, slot, icon, panel) = match side {
+        SheetSide::Left => (
+            "group lg:hidden",
+            "menu-sheet",
+            "menu",
+            "absolute left-0 top-14 z-20 flex max-h-[calc(100vh-3.5rem)] w-72 max-w-[85vw] flex-col overflow-y-auto border-b border-r bg-sidebar pb-2 pt-3 text-sidebar-foreground shadow-lg",
+        ),
+        SheetSide::Right => (
+            "group fixed right-4 top-2.5 z-30 max-lg:top-1.5 lg:right-6 xl:hidden",
+            "tutor-sheet",
+            "chat",
+            "fixed bottom-0 right-0 top-14 z-20 flex w-[min(100vw,420px)] flex-col border-l bg-background shadow-lg",
+        ),
+    };
     view! {
-        <details class="group lg:hidden">
+        <details class=details open=open data-slot=slot>
             <summary
                 class="inline-flex size-9 max-lg:size-11 cursor-pointer list-none items-center justify-center rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 aria-label=label
             >
-                <Icon name="menu"/>
+                <Icon name=icon/>
                 <span class="sr-only">{label}</span>
             </summary>
-            <div class="absolute left-0 top-14 z-20 flex max-h-[calc(100vh-3.5rem)] w-72 max-w-[85vw] flex-col overflow-y-auto border-b border-r bg-sidebar pb-2 pt-3 text-sidebar-foreground shadow-lg">
-                {children()}
-            </div>
+            <div class=panel>{children()}</div>
         </details>
     }
 }
@@ -293,6 +321,12 @@ pub fn Icon(name: &'static str, #[prop(default = "size-4")] class: &'static str)
         }
         "plus" => view! { <path d="M5 12h14M12 5v14"></path> }.into_any(),
         "menu" => view! { <path d="M4 6h16M4 12h16M4 18h16"></path> }.into_any(),
+        "search" => view! {
+            <circle cx="11" cy="11" r="7"></circle>
+            <path d="m20 20-3.5-3.5"></path>
+        }
+        .into_any(),
+        "chat" => view! { <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path> }.into_any(),
         "home" => view! { <path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z"></path> }.into_any(),
         "map" => view! {
             <path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"></path>

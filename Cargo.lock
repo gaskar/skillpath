@@ -2667,6 +2667,7 @@ dependencies = [
  "axum",
  "axum-extra",
  "console_error_panic_hook",
+ "futures",
  "http-body-util",
  "leptos",
  "leptos_axum",
@@ -2681,6 +2682,7 @@ dependencies = [
  "tokio",
  "tower",
  "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]

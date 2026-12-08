@@ -15,6 +15,8 @@
 //!   insert-only evidence log.
 //! - `agent` (server only): the `Tutor` trait, `OfflineTutor`, and `ClaudeTutor` with its
 //!   bounded tool loop over the Claude Messages API (decision D4).
+//! - `chat` (server only): the Tutor's slash commands, quizzes, proposal cards and command
+//!   palette, all answered without the agent.
 //! - [`web`]: Leptos pages and server functions; [`app`] is the router and app shell, and
 //!   [`ui`] holds the hand-ported shadcn components.
 //!
@@ -24,6 +26,8 @@
 #[cfg(feature = "ssr")]
 pub mod agent;
 pub mod app;
+#[cfg(feature = "ssr")]
+pub mod chat;
 #[cfg(feature = "ssr")]
 pub mod db;
 pub mod gap;

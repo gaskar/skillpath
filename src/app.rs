@@ -6,6 +6,10 @@ use leptos_router::components::{Route, Router, Routes};
 use leptos_router::{SsrMode, path};
 
 use crate::ui::{Button, ButtonSize, ButtonVariant, Icon, Sheet};
+use crate::web::chat::{
+    AcceptProposal, AnswerQuiz, ChatStream, CommandDialog, PalettePage, RecheckProposal,
+    RejectProposal, RetryMessage, SendMessage, TutorSlot, chat_thread,
+};
 use crate::web::check::{CheckPage, RetryReview, SubmitCheck};
 use crate::web::gaps::{AddGap, GapsPage, RemoveGap};
 use crate::web::home::HomePage;
@@ -44,6 +48,12 @@ pub struct Actions {
     pub remove_gap: ServerAction<RemoveGap>,
     pub submit_check: ServerAction<SubmitCheck>,
     pub retry_review: ServerAction<RetryReview>,
+    pub send_message: ServerAction<SendMessage>,
+    pub accept_proposal: ServerAction<AcceptProposal>,
+    pub reject_proposal: ServerAction<RejectProposal>,
+    pub recheck_proposal: ServerAction<RecheckProposal>,
+    pub answer_quiz: ServerAction<AnswerQuiz>,
+    pub retry_message: ServerAction<RetryMessage>,
 }
 
 impl Actions {
@@ -56,6 +66,12 @@ impl Actions {
             remove_gap: ServerAction::new(),
             submit_check: ServerAction::new(),
             retry_review: ServerAction::new(),
+            send_message: ServerAction::new(),
+            accept_proposal: ServerAction::new(),
+            reject_proposal: ServerAction::new(),
+            recheck_proposal: ServerAction::new(),
+            answer_quiz: ServerAction::new(),
+            retry_message: ServerAction::new(),
         }
     }
 
@@ -68,6 +84,12 @@ impl Actions {
             + self.remove_gap.version().get()
             + self.submit_check.version().get()
             + self.retry_review.version().get()
+            + self.send_message.version().get()
+            + self.accept_proposal.version().get()
+            + self.reject_proposal.version().get()
+            + self.recheck_proposal.version().get()
+            + self.answer_quiz.version().get()
+            + self.retry_message.version().get()
     }
 }
 
@@ -86,6 +108,7 @@ pub fn App() -> impl IntoView {
                 <Route path=path!("/profile") view=ProfilePage ssr=SsrMode::Async/>
                 <Route path=path!("/profile/new") view=NewProfilePage ssr=SsrMode::Async/>
                 <Route path=path!("/gaps") view=GapsPage ssr=SsrMode::Async/>
+                <Route path=path!("/palette") view=PalettePage ssr=SsrMode::Async/>
             </Routes>
         </Router>
     }
@@ -115,6 +138,7 @@ pub enum Nav {
     Profile,
     NewProfile,
     Gaps,
+    Palette,
 }
 
 impl Nav {
@@ -126,17 +150,54 @@ impl Nav {
             Nav::Path => "/path",
             Nav::Versions => "/path/versions",
             Nav::Gaps => "/gaps",
+            Nav::Palette => "/",
             Nav::Profile | Nav::NewProfile => "/profile",
         }
     }
 }
 
-/// The app shell: sidebar (switcher, nav, mode badge), top bar with a status chip slot, and
-/// the page content.
+/// The app shell: sidebar (switcher, nav, mode badge), top bar with search, a status chip
+/// slot and the Tutor toggle, the page content, and the Tutor panel: a right column from
+/// `xl`, a Sheet below it.
 #[component]
 pub fn Shell(nav: Nav, title: &'static str, children: Children) -> impl IntoView {
     let actions = expect_context::<Actions>();
     let data = Resource::new(move || actions.version(), |_| get_shell());
+    let stream = ChatStream::new();
+    provide_context(stream);
+    let query = leptos_router::hooks::use_query_map();
+    let thread = Resource::new(
+        move || {
+            let q = query.get();
+            (
+                actions.version() + stream.bump.get(),
+                q.get("step"),
+                q.get("tutor"),
+                q.get("say"),
+            )
+        },
+        |(_, step, tutor, say)| chat_thread(step, tutor, say),
+    );
+    let tutor_open = move || query.with_untracked(|q| q.get("tutor").is_some());
+    // A message stored with `stream=1` comes back as its id: read the reply over SSE.
+    Effect::new(move |_| {
+        if let Some(Ok(Some(_id))) = actions.send_message.value().get() {
+            #[cfg(feature = "hydrate")]
+            crate::web::chat::open_stream(_id, stream);
+            actions.send_message.value().set(None);
+        }
+    });
+    let palette = RwSignal::new(false);
+    #[cfg(feature = "hydrate")]
+    {
+        let handle = window_event_listener(leptos::ev::keydown, move |e| {
+            if (e.meta_key() || e.ctrl_key()) && e.key().eq_ignore_ascii_case("k") {
+                e.prevent_default();
+                palette.set(true);
+            }
+        });
+        on_cleanup(move || handle.remove());
+    }
     let sidebar = move |data: ShellData| view! { <Sidebar data=data nav=nav/> };
     view! {
         <Title text=format!("{title} - skillpath")/>
@@ -146,7 +207,7 @@ pub fn Shell(nav: Nav, title: &'static str, children: Children) -> impl IntoView
         >
             "Skip to content"
         </a>
-        <div class="grid min-h-screen grid-cols-1 lg:grid-cols-[240px_minmax(0,1fr)]">
+        <div class="grid min-h-screen grid-cols-1 lg:grid-cols-[240px_minmax(0,1fr)] xl:grid-cols-[240px_minmax(0,1fr)_380px]">
             <aside class="hidden border-r bg-sidebar text-sidebar-foreground lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:overflow-y-auto">
                 <div class="flex h-14 shrink-0 items-center gap-2 px-4">
                     <Logo/>
@@ -179,19 +240,35 @@ pub fn Shell(nav: Nav, title: &'static str, children: Children) -> impl IntoView
                                             <span class="font-medium text-foreground">{title}</span>
                                         </nav>
                                         <div class="ml-auto flex items-center gap-2" data-slot="status-chips">
-                                            <ModeChip agent_on=d.agent_on agent_offline=d.agent_offline/>
+                                            <span class="hidden sm:inline-flex">
+                                                <ModeChip agent_on=d.agent_on agent_offline=d.agent_offline/>
+                                            </span>
                                         </div>
                                     }
                                 })
                         })}
                     </Suspense>
+                    <a
+                        href="/palette"
+                        class="inline-flex h-9 max-lg:h-11 items-center gap-2 rounded-md border px-2.5 text-sm text-muted-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        aria-label="Search and commands"
+                    >
+                        <Icon name="search"/>
+                        <span class="hidden md:inline">"Search"</span>
+                        <kbd class="hidden rounded border px-1 font-mono text-[10px] md:inline">"⌘K"</kbd>
+                    </a>
+                    // Room for the Tutor toggle, which is fixed over this corner below `xl`.
+                    <span class="size-9 max-lg:size-11 shrink-0 xl:hidden" aria-hidden="true"></span>
                 </header>
                 <main id="main" class="mx-auto w-full max-w-3xl p-4 lg:p-8">
                     {children()}
                 </main>
             </div>
+            <TutorSlot thread=thread open=tutor_open()/>
         </div>
+        <CommandDialog open=palette/>
     }
+    .into_any()
 }
 
 #[component]

@@ -155,6 +155,7 @@ fn HomeBody(page: HomePageData) -> impl IntoView {
                             "Open on the map"
                         </a>
                     </div>
+                    <super::path::AskLinks base="/" n=n/>
                 </section>
             }
             .into_any()

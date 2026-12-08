@@ -5,6 +5,7 @@
 //! that shows the change; with JavaScript on the same form posts through the hydrated client.
 //! Flash alerts travel as codes in the query string and are rendered from fixed maps.
 
+pub mod chat;
 pub mod check;
 pub mod gaps;
 pub mod home;
@@ -243,6 +244,9 @@ pub mod server {
         pub stash: Stash,
         /// Every note and grade comes through this trait (decision D4).
         pub tutor: Arc<dyn Tutor>,
+        /// Chat messages being answered and proposals being accepted (negated ids), so one
+        /// is never worked on twice at once.
+        pub running: Arc<std::sync::Mutex<std::collections::HashSet<i64>>>,
     }
 
     impl AppState {
@@ -260,6 +264,7 @@ pub mod server {
                 leptos_options,
                 stash: Stash::default(),
                 tutor: Arc::new(crate::agent::OfflineTutor),
+                running: Arc::default(),
             }
         }
 
@@ -277,6 +282,7 @@ pub mod server {
                 leptos_options,
                 stash: Stash::default(),
                 tutor,
+                running: Arc::default(),
             }
         }
     }
@@ -295,6 +301,10 @@ pub mod server {
         let routes = ROUTES.get_or_init(|| generate_route_list(App)).clone();
         let options = state.leptos_options.clone();
         Router::new()
+            .route(
+                "/chat/stream/{msg}",
+                axum::routing::get(super::chat::server::stream_reply),
+            )
             .leptos_routes(&state, routes, move || shell(options.clone()))
             .fallback(leptos_axum::file_and_error_handler::<AppState, _>(shell))
             .with_state(state)
@@ -352,6 +362,11 @@ pub mod server {
         let jar: CookieJar = leptos_axum::extract()
             .await
             .map_err(|e| AppError::Request(e.to_string()))?;
+        selected_from(state, &jar).await
+    }
+
+    /// The profile named by the `profile` cookie in `jar`, as [`selected`] picks it.
+    pub async fn selected_from(state: &AppState, jar: &CookieJar) -> Result<Selected, AppError> {
         let profiles = state.db.list_profiles().await?;
         let wanted = jar
             .get(PROFILE_COOKIE)

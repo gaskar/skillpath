@@ -7,10 +7,12 @@
 //! API with a bounded loop of read-only tools ([`tools`]) and falls back to the graph or its
 //! note cache on every failure, labelled with its [`Source`] and a [`Notice`].
 //!
-//! The Tutor only words notes and grades explanations. Which steps exist, their order, their
-//! states and the right answer of a check come from `path`, `progress`, `transfer` and the
-//! graph (INV-2), and no tutor writes state (INV-1). Server only: this module is not part of
-//! the WASM bundle.
+//! The Tutor only words notes, grades explanations and answers chat turns. Which steps exist,
+//! their order, their states and the right answer of a check come from `path`, `progress`,
+//! `transfer` and the graph (INV-2), and no tutor writes state (INV-1): a chat reply may carry
+//! one proposed [`PathEdit`], which only the learner's Accept post applies. [`graph_chat`] is
+//! the chat answer with no agent, shared by `OfflineTutor` and every failed agent turn. Server
+//! only: this module is not part of the WASM bundle.
 
 pub mod claude;
 pub mod model;
@@ -19,15 +21,18 @@ pub mod tools;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
+use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::db::{Answer, ProfileId};
 use crate::graph::{SkillGraph, SkillId};
-use crate::path::{PathHistory, Step};
+use crate::path::{PathEdit, PathHistory, Step};
 use crate::profile::Profile;
 use crate::progress::Outcome;
 use crate::transfer::GapKind;
+pub use crate::web::chat::ToolRow;
 pub use crate::web::{Notice, Source};
 
 pub use claude::{ClaudeTutor, Fault};
@@ -171,6 +176,139 @@ pub enum AgentStatus {
     Offline,
 }
 
+/// The most thread items a chat turn sends as memory (REQ-38).
+pub const MEMORY_ITEMS: usize = 6;
+
+/// An event of a running chat turn, sent as it happens.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ChatEvent {
+    /// A tool call finished.
+    Tool(ToolRow),
+}
+
+/// Where a chat turn reports its events (the SSE handler reads the other end).
+pub type ChatSink = tokio::sync::mpsc::UnboundedSender<ChatEvent>;
+
+/// One chat turn: the learner's message, the step it is about, the thread so far and the
+/// edits rejected in this thread.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ChatTurn {
+    pub text: String,
+    /// The 1-based position of the context step on the current path.
+    pub context: Option<usize>,
+    /// The thread before this message as `role: text` lines, oldest first. The last
+    /// [`MEMORY_ITEMS`] are sent.
+    pub memory: Vec<String>,
+    /// Edits rejected in this thread: never proposed again.
+    pub rejected: Vec<PathEdit>,
+}
+
+/// The answer to a chat turn. `proposal` is one validated, dry-run-able edit with its note
+/// (the agent's text); it changes nothing until the learner accepts it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChatReply {
+    pub text: String,
+    pub cites: Vec<Cite>,
+    pub source: Source,
+    /// Why the agent's answer is not shown, when the turn failed.
+    pub notice: Option<Notice>,
+    pub tools: Vec<ToolRow>,
+    pub proposal: Option<(PathEdit, String)>,
+    pub ms: u64,
+}
+
+/// Runs read-only tools for a turn, records a row per call and reports it to the sink.
+pub struct Tap<'a> {
+    pub rows: Vec<ToolRow>,
+    sink: Option<&'a ChatSink>,
+}
+
+impl<'a> Tap<'a> {
+    pub fn new(sink: Option<&'a ChatSink>) -> Tap<'a> {
+        Tap {
+            rows: Vec::new(),
+            sink,
+        }
+    }
+
+    /// Runs one tool, timed, and records its row.
+    pub fn run(&mut self, ctx: &TutorContext, call: &tools::ToolCall) -> Result<Value, String> {
+        let started = Instant::now();
+        let out = tools::run(ctx, call);
+        let row = ToolRow {
+            name: call.name().to_string(),
+            args: tools::args(call),
+            result: tools::summary(call, &out),
+            ok: out.is_ok(),
+            ms: millis(started),
+        };
+        if let Some(sink) = self.sink {
+            // The reader may be gone (the browser left); the turn still finishes and is stored.
+            let _ = sink.send(ChatEvent::Tool(row.clone()));
+        }
+        self.rows.push(row);
+        out
+    }
+}
+
+/// Milliseconds since `started`.
+pub fn millis(started: Instant) -> u64 {
+    u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX)
+}
+
+/// The chat answer from the graph alone: runs the turn's pre-fetch tools (`read_step` for the
+/// context step, `graph_search` for the text) and answers with the step's "what differs" text
+/// and the best graph matches as cites. Never fails; labelled `source: graph`.
+pub fn graph_chat(ctx: &TutorContext, turn: &ChatTurn, events: Option<&ChatSink>) -> ChatReply {
+    let started = Instant::now();
+    let mut tap = Tap::new(events);
+    let step = turn
+        .context
+        .and_then(|n| ctx.history.current().steps.get(n.checked_sub(1)?));
+    if let Some(n) = turn.context.filter(|_| step.is_some()) {
+        let _ = tap.run(ctx, &tools::ToolCall::ReadStep { n });
+    }
+    let _ = tap.run(
+        ctx,
+        &tools::ToolCall::GraphSearch {
+            text: turn.text.clone(),
+        },
+    );
+    let hits: Vec<SkillId> = tools::search(&ctx.graph, &turn.text)
+        .into_iter()
+        .take(3)
+        .collect();
+    let names = || {
+        hits.iter()
+            .map(|id| ctx.graph.name(*id))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let text = match step {
+        Some(step) => OfflineTutor::note_now(step).text,
+        None if !hits.is_empty() => format!(
+            "The skill graph has these nodes for your question: {}. Pick a step and use /explain \
+             or /quiz for more.",
+            names()
+        ),
+        None => "The skill graph has no node that matches your question. Pick a step and use \
+                 /explain or /quiz on it."
+            .to_string(),
+    };
+    ChatReply {
+        text,
+        cites: hits
+            .iter()
+            .map(|id| Cite::check(&ctx.graph, id.0))
+            .collect(),
+        source: Source::Graph,
+        notice: None,
+        tools: tap.rows,
+        proposal: None,
+        ms: millis(started),
+    }
+}
+
 /// Writes notes, grades check answers and reviews explanations. Infallible: a tutor that can
 /// fail falls back to the graph answer itself and says so through [`Source`] and [`Notice`]
 /// (INV-4).
@@ -196,6 +334,15 @@ pub trait Tutor: Send + Sync {
         ctx: &'a TutorContext,
         goal: &'a str,
     ) -> TutorFuture<'a, Option<Suggestion>>;
+
+    /// Answers one chat turn. Tool rows go to `events` as they finish. Every failure ends in
+    /// the graph answer with a notice (INV-4).
+    fn chat<'a>(
+        &'a self,
+        ctx: &'a TutorContext,
+        turn: &'a ChatTurn,
+        events: Option<&'a ChatSink>,
+    ) -> TutorFuture<'a, ChatReply>;
 
     /// Whether the agent is off, answering or offline.
     fn status(&self) -> AgentStatus;
@@ -308,6 +455,15 @@ impl Tutor for OfflineTutor {
         Box::pin(async { None })
     }
 
+    fn chat<'a>(
+        &'a self,
+        ctx: &'a TutorContext,
+        turn: &'a ChatTurn,
+        events: Option<&'a ChatSink>,
+    ) -> TutorFuture<'a, ChatReply> {
+        Box::pin(async move { graph_chat(ctx, turn, events) })
+    }
+
     fn status(&self) -> AgentStatus {
         AgentStatus::Off
     }
@@ -347,6 +503,37 @@ pub(crate) mod tests {
             .build()
             .expect("runtime")
             .block_on(future)
+    }
+
+    #[test]
+    fn the_offline_chat_is_the_graph_answer() {
+        let ctx = context();
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let turn = ChatTurn {
+            text: "ownership".to_string(),
+            context: Some(1),
+            ..ChatTurn::default()
+        };
+        let reply = block(OfflineTutor.chat(&ctx, &turn, Some(&tx)));
+        assert_eq!(reply.source, Source::Graph);
+        assert_eq!(reply.notice, None);
+        assert_eq!(reply.proposal, None);
+        let step = &ctx.history.current().steps[0];
+        assert_eq!(reply.text, OfflineTutor::note_now(step).text);
+        let names: Vec<_> = reply.tools.iter().map(|r| r.name.as_str()).collect();
+        assert_eq!(names, ["read_step", "graph_search"]);
+        assert!(matches!(rx.try_recv(), Ok(ChatEvent::Tool(_))));
+        // No context: search hits only.
+        let reply = block(OfflineTutor.chat(
+            &ctx,
+            &ChatTurn {
+                text: "Rust".into(),
+                ..ChatTurn::default()
+            },
+            None,
+        ));
+        assert_eq!(reply.tools.len(), 1);
+        assert!(!reply.cites.is_empty());
     }
 
     #[test]

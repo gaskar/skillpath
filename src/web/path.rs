@@ -15,8 +15,8 @@ use super::{Flash, Notice, Source, kind_badge};
 use crate::app::{Actions, Nav, Shell};
 use crate::transfer::GapKind;
 use crate::ui::{
-    Alert, Badge, ButtonSize, ButtonVariant, Card, CodeBlock, LinkButton, NodeChip, SourceBadge,
-    inline_code,
+    Alert, Badge, ButtonSize, ButtonVariant, Card, CodeBlock, Icon, LinkButton, NodeChip,
+    SourceBadge, inline_code,
 };
 
 /// The fixed error-code map for the path and check pages. Codes, never text, travel in the
@@ -495,6 +495,24 @@ pub fn PathPage() -> impl IntoView {
     }
 }
 
+/// The Tutor entry links under a step: they open the Tutor with the step as context and the
+/// composer pre-filled (REQ-30).
+#[component]
+pub fn AskLinks(base: &'static str, n: usize) -> impl IntoView {
+    let link = |action: &str| format!("{base}?step={n}&tutor={action}");
+    let class = crate::ui::button_classes(ButtonVariant::Outline, ButtonSize::Sm);
+    view! {
+        <div class="flex flex-wrap gap-2 border-t px-5 py-3" data-slot="ask-links">
+            <a href=link("ask") class=class.clone()>
+                <Icon name="chat" class="size-3.5"/>
+                "Ask about this step"
+            </a>
+            <a href=link("skip") class=class.clone()>"I already know this"</a>
+            <a href=link("explain") class=class>"Explain in my terms"</a>
+        </div>
+    }
+}
+
 #[component]
 fn PathBody(page: PathPageData, flash: Option<Flash>) -> impl IntoView {
     let PathPageData {
@@ -583,6 +601,7 @@ fn PathBody(page: PathPageData, flash: Option<Flash>) -> impl IntoView {
                             "Answer the check question"
                         </a>
                     </div>
+                    <AskLinks base="/path" n=n/>
                 </Card>
             }
             .into_any()

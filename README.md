@@ -83,18 +83,20 @@ Never commit a key or a `.env` file.
 | Learning path | Orders the gaps so prerequisites come first. Each step has the concept you already know, what differs, its kind (transfers, false friend or new) and one check question, graded from the transfer table, with an optional explanation stored beside the answer. | `/path`, `/path/steps/:n/check` | `path`, `transfer`, `agent`, `web` |
 | Progress check | Progress is recomputed from your evidence log every time. The home screen shows the next step, your head start and the steps done. Changing the goal or the gaps creates a new path version, shown as a diff of kept, dropped and inserted steps with the completed steps carried over. | `/`, `/path/versions` | `progress`, `path`, `web` |
 | Agent feature | **The Tutor**. With a key, it writes a "why this differs for you" note on each path step, grades the free-text explanation of a check answer (Sound, Partly right, Not right), and proposes graph skills for a Role or Project goal, each with an "Add as gap" button. It reads your profile and the graph through read-only tools and changes nothing by itself. Every note and grade is labelled with its source: graph, agent or cache. | `/path`, `/`, `/path/steps/:n/check`, `/gaps` | `agent`, `web` |
-| Tutor chat *(planned, story 5)* | A chat panel where every reply is a cited answer, a quick quiz or a proposed path change previewed as a diff, a Cmd+K palette and slash commands (`/goal`, `/skip`, `/explain`, `/quiz`). | chat panel, `/palette`, `/chat/stream` | `agent`, `web` |
+| Tutor chat | A chat panel on every page (a right column from 1280 px, a Sheet below it) where every reply is a cited answer, a quick quiz or a proposed path change previewed as a dry-run diff that changes nothing until you press Accept. Tool calls show as rows. Slash commands (`/explain`, `/quiz`, `/skip`, `/goal`, `/add-gap`, `/remove-gap`, `/evidence`, `/retry`) work offline. A Cmd+K (Ctrl+K) command dialog and the `/palette` page search steps and commands. The thread, proposals and decisions are stored per profile. | chat panel, `/palette`, `/chat/stream/{msg}` | `chat`, `agent`, `db`, `web` |
 
-The first four capabilities are built and work with no API key: `/` (next step),
+Every capability is built. The first four and the Tutor chat's slash commands, quizzes and
+proposals work with no API key: `/` (next step),
 `/profile` (with the profile switcher and `/profile/new`), `/gaps`, `/path`,
 `/path/steps/:n/check` and `/path/versions`. The pure planner modules (`graph`, `transfer`,
 `profile`, `gap`, `path`, `progress`), the `db` and `web` adapters, and the `agent` module's
 `Tutor` trait with `OfflineTutor` and `ClaudeTutor` are built: agent notes, explanation
 grading with Retry grading, goal skill suggestions and every failure path below. The Tutor
-chat panel, `/palette` and `/chat/stream` are *(planned)* for story 5.
+chat panel, `/palette` and `/chat/stream/{msg}` are built (story 5).
 
-The live-key check (a real `agent` note, a graded explanation, and skills for the Project
-goal "Rust web API with axum") was **not run: no key overnight, user to try in the morning**.
+The live-key checks (a real `agent` note, a graded explanation, skills for the Project goal
+"Rust web API with axum", and a streamed `agent` chat answer with tool rows and an accepted
+proposal) were **not run: no key overnight, user to try in the morning**.
 Everything else is verified with a scripted fake model and with `AGENT_FAULT`.
 
 ## Agent feature and what happens when the LLM fails
@@ -104,8 +106,9 @@ answers are always graded from the transfer table, by both.
 
 - `OfflineTutor`: works from the skill graph and a TypeScript-to-Rust transfer table. It
   writes the "what differs" note of each step and grades the step checks, labelled
-  `source: graph`, and never fails. Answering slash commands and quizzes in the chat panel is
-  *(planned)*.
+  `source: graph`, and never fails. It also answers chat questions (the selected step's note
+  and the `graph_search` hits as cites); slash commands, quizzes and proposals are answered
+  from the graph by `src/chat.rs` whichever tutor runs.
 - `ClaudeTutor` (used when `ANTHROPIC_API_KEY` or `AGENT_FAULT` is set): a hand-written
   bounded loop over the Claude Messages API (`POST /v1/messages`, `anthropic-version:
   2026-10-21`, model `claude-opus-5-5` at effort `low`). It offers the model 11 read-only tools
@@ -114,8 +117,17 @@ answers are always graded from the transfer table, by both.
   most 4 tool rounds, then makes one final call with `tool_choice: none`. The final text must
   parse as one `TutorReply`: an answer, a quiz or a proposal. Each call gets at most 8 s and the
   whole turn 20 s. Tools only read; `dry_run` previews an edit without storing it. A good note
-  is kept in memory per profile and step and reused for the same path version. Remembering
-  the last 6 chat messages comes with the chat panel *(planned)*.
+  is kept in memory per profile and step and reused for the same path version. A chat turn
+  carries the last 6 thread items (oldest first), the selected step and the edits rejected in
+  the thread; it ends in an answer or a proposal of exactly one edit (`add`, `remove` or
+  `goal`, the `dry_run` grammar). A proposal is shown only when its ids are in the graph, its
+  dry run succeeds and it was not rejected before; otherwise its text is shown as an answer.
+
+The chat panel streams a reply over server-sent events from `GET /chat/stream/{msg}`: a
+`tool` event per tool call, the reply text as `token` events of a few words, `error` with the
+notice when the turn failed, then `done`. The Messages API call itself is not streamed: the
+validated reply is sent in word chunks. With JavaScript off the composer posts as a plain form,
+the turn runs in that request and the page shows the complete reply.
 
 We chose our own trait over a LangChain port or rig-core. The reasons are in the
 [tech evaluation](_bmad-output/tech-evaluation-agent-library/tech-evaluation-agent-library.md) (decision D4).
@@ -134,9 +146,7 @@ fault is injected.
 | Unknown skill id | Every id is checked against the graph. An unknown cite or suggested skill is shown flagged "Not in the skill graph." with no add control; the profile, gaps and path are unchanged. |
 | Grading fails | The answer is stored with its multiple-choice outcome (the step counts as done when it is right), the explanation is marked "Pending review" with "Your answer is stored and is not lost." and a Retry grading button (a plain form that works with JavaScript off). Each retry stores a new review row. |
 | Goal suggestion fails | The "Skills for your goal" card shows the notice; the graph gap form below still works. |
-
-When the chat panel lands (story 5), a chat turn that fails keeps the message in the thread
-with a Retry button.
+| A chat turn fails (any of the above) | The message stays in the thread; the graph answer (`source: graph`) is shown with the notice and a Retry button (a plain form). Over SSE the stream still answers 200 and ends with `error`, then `done`. |
 
 ## Tests
 
@@ -156,12 +166,15 @@ The pure planner core has unit tests in each module:
 | `gap` | Gap sets for a graph goal and for Stack: Rust, unknown goal ids, the head-start count |
 | `path` | Prerequisite ordering, stable ties, cycle detection, step citations, append-only versions, the kept/dropped/inserted diff, dry runs |
 | `progress` | Step states derived from the evidence log, skipped steps naming the known skill, carry-over to a new version, the next step |
-| `agent` | `OfflineTutor` grades concept checks from the transfer table and graph-skill steps with a self-check, and labels its notes and grades `source: graph`. `ClaudeTutor` with a scripted fake model: the loop stops after 4 tool rounds plus one final call; a proposal parses and changes nothing; malformed text gets exactly one repair call; `AGENT_FAULT=timeout` makes no call and `badjson` runs the repair path; 429 is `RateLimited`, 500 and 529 are `Upstream`; a failed round falls back to one call carrying the pre-fetched results; notes are cached and served stale after an upstream failure; goal suggestions split graph and unknown ids; the 20 s budget bounds a slow model; the key never prints. The tools: every definition parses, bad input is an error result, `dry_run` changes nothing |
+| `agent` | `OfflineTutor` grades concept checks from the transfer table and graph-skill steps with a self-check, and labels its notes and grades `source: graph`. `ClaudeTutor` with a scripted fake model: the loop stops after 4 tool rounds plus one final call; a proposal parses and changes nothing; malformed text gets exactly one repair call; `AGENT_FAULT=timeout` makes no call and `badjson` runs the repair path; 429 is `RateLimited`, 500 and 529 are `Upstream`; a failed round falls back to one call carrying the pre-fetched results; notes are cached and served stale after an upstream failure; goal suggestions split graph and unknown ids; the 20 s budget bounds a slow model; the key never prints. The tools: every definition parses, bad input is an error result, `dry_run` changes nothing. Chat: the request holds the last 6 thread items and the context step, tool rows are reported as each tool runs, an invalid or two-edit proposal and a rejected one are shown as text only, a timeout gives the graph answer with its notice |
+| `chat` | Every slash command parses, with usage errors and the command list for an unknown one; steps default to the context step, then the next step; `/explain` and `/quiz` come from the transfer table; `/goal`, `/add-gap` and `/remove-gap` build dry-run proposal cards with the graph summary note and change nothing; `/evidence` lists graph matches only; a right `/skip` answer proposes the removal and a wrong one offers `/explain`; the palette lists commands and go-to rows |
 
 `tests/web.rs` drives the full Leptos router in process (`tower::ServiceExt::oneshot`) against a
 temporary SQLite file. Actions post to their server functions (`/api/save_profile`,
 `/api/create_profile`, `/api/select_profile`, `/api/add_gap`, `/api/remove_gap`,
-`/api/submit_check`, `/api/retry_review`) as plain forms,
+`/api/submit_check`, `/api/retry_review`, `/api/send_message`, `/api/accept_proposal`,
+`/api/reject_proposal`, `/api/recheck_proposal`, `/api/answer_quiz`, `/api/retry_message`) as
+plain forms,
 the way a browser with JavaScript off sends them:
 
 | Area | What the tests cover |
@@ -175,6 +188,7 @@ the way a browser with JavaScript off sends them:
 | Dashboard | Head start, done count and the next step; after a correct answer the next step moves on and the count goes up by one; "Every step is done." and "No steps yet. Add gaps." |
 | Version diff | After a gap edit the diff lists kept, dropped and inserted steps with counts and the completed steps carried over; a done step stays done on the new version; "Only one version so far." |
 | Bad input | A bad `?step=`, `:n`, `from`, `to` or result code answers 200 with a message, never a 500 |
+| Tutor chat | A message keeps its step chip and gets the graph answer with tool rows offline; entry links pre-fill the composer and open the Sheet; `/chat/stream/{msg}` streams `tool`, `token` (joining to the reply) and `done`, and a timeout streams the graph answer, `error` and `done` with status 200; `stream=0` runs the turn in the post; a failed turn keeps the message with Retry; Accept adds exactly one version, the decision and the version event, and a second Accept is refused; Reject keeps the path; a rejected edit is not proposed again; an out-of-date proposal refuses Accept and Re-check makes a fresh card; every slash command needs no agent call; `/skip` quizzes first; the versions page shows the accepted proposal's note; `/palette`; the thread survives a restart |
 | Agent (scripted model and `AGENT_FAULT`) | An agent note badged `agent` with its cites, an unknown cite flagged; `timeout` shows the graph note, the timeout alert and the "Agent offline" chip with status 200; `badjson` shows the could-not-read line; a 429 after a gap edit shows the cached note labelled `cache` with "from path v1"; a failed grade stores the answer (step done), shows Pending review, and a plain-form Retry grading grades it; an explanation graded straight away; Retry grading with an unknown, malformed or other profile's id stores nothing; a Project goal shows graph skills with "Add as gap" forms and a flagged unknown id, changing nothing until one is added; the goal card's degraded notice; offline mode shows none of it |
 
 Every `POST` test asserts a redirect and its `Location`, because every action works with
@@ -191,13 +205,14 @@ JavaScript off.
 | `src/gap.rs` | Gap computation, the head-start count and `PlanError` |
 | `src/path.rs` | Ordered steps, append-only `PathHistory`, `PathEdit`, dry runs and the version diff |
 | `src/progress.rs` | `Evidence`, derived `StepState` and the next step |
-| `src/db.rs` | `Db`: SQLite through sqlx with runtime queries; profiles, claimed skills, insert-only path version rows, the insert-only evidence log (with the MC feedback and its source) and the insert-only `reviews` table of explanation grades; seeds "Sam (demo)" |
-| `src/agent/` | Server only. `mod.rs`: the `Tutor` trait and `OfflineTutor`; `claude.rs`: `ClaudeTutor`, the bounded loop, the fallbacks, the note cache and `AGENT_FAULT`; `tools.rs`: the read-only tools; `model.rs`: the Messages API types, `HttpModel` over reqwest, the redacting `ApiKey` and `ScriptedModel` for tests |
-| `src/app.rs` | The Leptos app: HTML shell, routes and the app shell (sidebar with the profile switcher, top bar with the status chip slot) |
+| `src/db.rs` | `Db`: SQLite through sqlx with runtime queries; profiles, claimed skills, insert-only path version rows, the insert-only evidence log (with the MC feedback and its source) the insert-only `reviews` table of explanation grades, and the insert-only chat thread, proposals and proposal decisions; seeds "Sam (demo)" |
+| `src/chat.rs` | Server only. The Tutor's slash-command parser and handlers, quizzes, the proposal builder (dry run and graph summary note) and the palette search; no agent calls |
+| `src/agent/` | Server only. `mod.rs`: the `Tutor` trait and `OfflineTutor`; `claude.rs`: `ClaudeTutor`, the bounded loop, the chat turn, the fallbacks, the note cache and `AGENT_FAULT`; `tools.rs`: the read-only tools; `model.rs`: the Messages API types, `HttpModel` over reqwest, the redacting `ApiKey` and `ScriptedModel` for tests |
+| `src/app.rs` | The Leptos app: HTML shell, routes and the app shell (sidebar with the profile switcher, top bar with search and the status chip slot, the Tutor column or Sheet, Cmd+K) |
 | `src/ui.rs` | Hand-ported shadcn components: Button, Badge, Card, Field, Alert, Sheet, CodeBlock and icons |
-| `src/web/` | Pages and server functions: `mod.rs` (state, router, cookie, version-conflict retry), `profile.rs` (profile form, validation, switcher), `gaps.rs` (head start, gap table, add and remove, "Skills for your goal" card), `home.rs` (next step, head start, progress), `path.rs` (path map and step views), `check.rs` (step check, `submit_check`, review block and `retry_review`), `versions.rs` (version diff and carry-over) |
+| `src/web/` | Pages and server functions: `mod.rs` (state, router, cookie, version-conflict retry), `profile.rs` (profile form, validation, switcher), `gaps.rs` (head start, gap table, add and remove, "Skills for your goal" card), `home.rs` (next step, head start, progress), `path.rs` (path map and step views), `check.rs` (step check, `submit_check`, review block and `retry_review`), `versions.rs` (version diff, carry-over and the change note), `chat.rs` (Tutor panel, thread items, composer, proposal and quiz forms, `/palette`, the Cmd+K dialog, and the `/chat/stream/{msg}` SSE handler) |
 | `src/main.rs` | The server (`ssr` feature): loads `skills.json`, opens `skillpath.db`, reads `ANTHROPIC_API_KEY` and `AGENT_FAULT` once to pick the tutor, and listens on port 3000 |
-| `migrations/` | The SQLite schema (profiles, path versions, the evidence log with grade feedback, explanation reviews), embedded into the binary at compile time |
+| `migrations/` | The SQLite schema (profiles, path versions, the evidence log with grade feedback, explanation reviews, the chat thread, proposals and decisions), embedded into the binary at compile time |
 | `static/` | `input.css` (shadcn tokens, light and dark) and the generated `app.css`, served by cargo-leptos |
 | `tailwind.config.js` | Tailwind v3 config for the standalone CLI: colours mapped to the shadcn CSS variables |
 | `tests/web.rs` | Integration tests for the pages, server functions and storage |

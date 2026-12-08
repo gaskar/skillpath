@@ -184,7 +184,7 @@ fn goal_text(graph: &SkillGraph, goal: &Goal) -> String {
 }
 
 /// Parses `skill:<id>` or `concept:<key>`, checked against the graph and the table.
-fn parse_gap(graph: &SkillGraph, text: &str) -> Result<Gap, String> {
+pub(crate) fn parse_gap(graph: &SkillGraph, text: &str) -> Result<Gap, String> {
     let text = text.trim();
     if let Some(id) = text.strip_prefix("skill:") {
         let id = SkillId(id.parse().map_err(|_| format!("bad skill id {id}"))?);
@@ -198,7 +198,8 @@ fn parse_gap(graph: &SkillGraph, text: &str) -> Result<Gap, String> {
     Gap::concept(key).map_err(|e| e.to_string())
 }
 
-fn parse_goal(text: &str) -> Result<Goal, String> {
+/// Parses `stack:<id>`, `role:<text>` or `project:<text>`.
+pub(crate) fn parse_goal(text: &str) -> Result<Goal, String> {
     let text = text.trim();
     if let Some(id) = text.strip_prefix("stack:") {
         return id
@@ -213,6 +214,99 @@ fn parse_goal(text: &str) -> Result<Goal, String> {
         return Ok(Goal::Project(project.trim().to_string()));
     }
     Err("a goal is stack:<id>, role:<text> or project:<text>".to_string())
+}
+
+/// Cuts `text` to at most `max` characters, with an ellipsis when cut.
+fn clip(text: &str, max: usize) -> String {
+    if text.chars().count() <= max {
+        text.to_string()
+    } else {
+        let mut out: String = text.chars().take(max).collect();
+        out.push_str("...");
+        out
+    }
+}
+
+/// The call's arguments as a tool row shows them: `(4)`, `("axum api")`, `(remove concept:x)`.
+pub fn args(call: &ToolCall) -> String {
+    let inner = match call {
+        ToolCall::ReadProfile {} => String::new(),
+        ToolCall::ReadPath { version } => version.map(|v| v.to_string()).unwrap_or_default(),
+        ToolCall::ReadStep { n } => n.to_string(),
+        ToolCall::ReadGap { id } => clip(id, 40),
+        ToolCall::ReadAnswer { step } => step.to_string(),
+        ToolCall::ReadEvidence { text } | ToolCall::GraphSearch { text } => {
+            format!("\"{}\"", clip(text, 40))
+        }
+        ToolCall::GraphNeighbors { id } => id.to_string(),
+        ToolCall::GraphLookup { ids } => clip(
+            &ids.iter()
+                .map(u32::to_string)
+                .collect::<Vec<_>>()
+                .join(", "),
+            40,
+        ),
+        ToolCall::TransferTable { id } => id.as_deref().map(|i| clip(i, 40)).unwrap_or_default(),
+        ToolCall::DryRun { add, remove, goal } => match (add, remove, goal) {
+            (Some(gap), _, _) => format!("add {}", clip(gap, 40)),
+            (_, Some(gap), _) => format!("remove {}", clip(gap, 40)),
+            (_, _, Some(goal)) => format!("goal {}", clip(goal, 40)),
+            _ => String::new(),
+        },
+    };
+    format!("({inner})")
+}
+
+/// A short result for a tool row: the step title, "4 skills", the first hits, "+2 -1", or
+/// the error.
+pub fn summary(call: &ToolCall, out: &Result<Value, String>) -> String {
+    let value = match out {
+        Ok(value) => value,
+        Err(message) => return clip(message, 60),
+    };
+    let count = |key: &str| value[key].as_array().map_or(0, Vec::len);
+    let text = match call {
+        ToolCall::ReadProfile {} => format!("{} skills", count("skills")),
+        ToolCall::ReadPath { .. } => format!(
+            "v{}, {} steps",
+            value["version"].as_u64().unwrap_or(0),
+            count("steps")
+        ),
+        ToolCall::ReadStep { .. } | ToolCall::ReadGap { .. } | ToolCall::TransferTable { .. } => {
+            match value["title"].as_str() {
+                Some(title) => title.to_string(),
+                None => format!("{} concepts", count("concepts")),
+            }
+        }
+        ToolCall::ReadAnswer { .. } => {
+            if value["answered"].as_bool() == Some(true) {
+                value["outcome"].as_str().unwrap_or("answered").to_string()
+            } else {
+                "not answered".to_string()
+            }
+        }
+        ToolCall::ReadEvidence { .. } => format!("{} answers", count("answers")),
+        ToolCall::GraphNeighbors { .. } => value["name"].as_str().unwrap_or("").to_string(),
+        ToolCall::GraphSearch { .. } => {
+            let names: Vec<&str> = value["hits"]
+                .as_array()
+                .map(|hits| hits.iter().filter_map(|h| h["name"].as_str()).collect())
+                .unwrap_or_default();
+            if names.is_empty() {
+                "no match".to_string()
+            } else {
+                names.into_iter().take(3).collect::<Vec<_>>().join(", ")
+            }
+        }
+        ToolCall::GraphLookup { .. } => format!("{} skills", count("skills")),
+        ToolCall::DryRun { .. } => format!(
+            "+{} -{}, {} kept",
+            count("inserted"),
+            count("dropped"),
+            count("kept")
+        ),
+    };
+    clip(&text, 60)
 }
 
 fn step_at(version: &PathVersion, n: usize) -> Result<&crate::path::Step, String> {
