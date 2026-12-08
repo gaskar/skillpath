@@ -35,11 +35,11 @@ The first command should list the commits for that decision. The second should s
 
 | | |
 |---|---|
-| Stack you built in | |
-| Interface (API, CLI, UI, other) | |
-| Coding agent(s) and model(s) | |
-| LLM used in the agent feature | |
-| Extensions built, if any | |
+| Stack you built in | Rust |
+| Interface (API, CLI, UI, other) | Web UI, rendered on the server (planned) |
+| Coding agent(s) and model(s) | Claude Code with Claude Opus 5.5, driven by BMad |
+| LLM used in the agent feature | Claude via the Messages API (planned) |
+| Extensions built, if any | None yet |
 
 ## Decisions
 
@@ -56,6 +56,42 @@ Copy the block below once per decision.
 - **Agent's role:** what you asked your coding agent to do here, and where you steered, corrected or overruled it
 - **Commits:** short hashes of the commits tagged `Decision: D1`, filled in as you go
 - **Looking back:** would you decide the same way? What would you change with more time?
+
+### D2. Graph-first deterministic planner, with the LLM as enrichment only
+
+- **When:** day 1
+- **Area:** architecture
+- **Context:** the gaps and the path are what judges check first, and they must work with no API key and when the LLM fails.
+- **Options considered:** let the LLM generate the gaps and the path from the profile; compute them deterministically from `skills.json` plus a hand-written transfer table, and use the LLM only to annotate and grade.
+- **Choice:** a pure Rust planner core (`graph`, `transfer`, `profile`, `gap`, `path`, `progress`) with no web, database or LLM code. Gaps and steps come only from the graph and a static TypeScript-to-Rust table of 16 concepts written as Rust code.
+- **Why:** deterministic output is testable, works offline and can't hallucinate a skill. The table can't fail at runtime because it is compiled in. Trade-off: the table is hand-written, so coverage is limited to what we wrote.
+- **Agent's role:** the agent wrote the core and its unit tests from the approved story plan, which fixed the boundaries (no web, DB or LLM in this layer) and the "known at level 3" threshold.
+- **Commits:** the planner core commit, `git log --grep="Decision: D2"`
+- **Looking back:** *(to fill in at the end)*
+
+### D3. Graft a Rust node onto the skill graph at load time
+
+- **When:** day 1
+- **Area:** data
+- **Context:** `skills.json` has no Rust node, but the goal is Stack: Rust, and the brief forbids editing the provided file.
+- **Options considered:** edit `skills.json`; keep a second JSON overlay file; graft the node in memory when the graph loads.
+- **Choice:** graft `Rust` in memory with id 5000 (outside the file's range, max 1628) as a root with no parent. It gets informational `related` links to C++ (90) and Golang (52), not prerequisite edges. The Rust concepts live in the transfer table, not as graph ancestors, so for Stack: Rust the gaps are the Rust node plus every transfer concept. A test hashes the file before and after loading.
+- **Why:** the provided data stays byte-identical, and the graft is one documented place in `graph.rs`. A parent edge to C++ or Golang would have made those languages gaps for every Rust learner, which is wrong for a TypeScript developer.
+- **Agent's role:** the open question from planning (which edges connect Rust) was settled in the story plan as root plus related links; the agent implemented it and the file-hash test.
+- **Commits:** the planner core commit, `git log --grep="Decision: D3"`
+- **Looking back:** *(to fill in at the end)*
+
+### D6. Versioned path with a rebase diff and progress derived from evidence
+
+- **When:** day 1
+- **Area:** data
+- **Context:** goal changes and gap edits must not lose progress, and a Tutor proposal must be previewable before it changes anything.
+- **Options considered:** mutate one path in place and copy step states across; keep append-only path versions and derive step states from an evidence log on every read.
+- **Choice:** `PathHistory` is an append-only list of `PathVersion`s. `apply(edit)` returns a new version, and `dry_run(edit)` returns a kept/dropped/inserted diff without creating one. Evidence is keyed by a stable `StepKey` plus the version it was recorded in; states for version n count evidence from versions up to n.
+- **Why:** carry-over needs no copying, earlier versions never change, and the same `PathEdit` serves forms and Tutor proposals. Trade-off: states are recomputed on every render, which is cheap at this size.
+- **Agent's role:** the agent implemented versions, diff and derived states from the plan. Following the plan's edge-case matrix, only `Transfers` concepts with a known anchor are skipped, so false friends are always taught.
+- **Commits:** the planner core commit, `git log --grep="Decision: D6"`
+- **Looking back:** *(to fill in at the end)*
 
 ---
 

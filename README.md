@@ -54,7 +54,8 @@ Never commit a key or a `.env` file.
 | Progress check | Progress is recomputed from your evidence log every time. The home screen shows the next step. Changing the goal or the gaps creates a new path version, shown as a diff of kept, dropped and inserted steps. | `/`, `/path/versions` | `progress`, `path` |
 | Agent feature | **The Tutor**, a chat panel that plans with you. Whatever you have selected goes along with your message. The agent reads your profile and the graph through read-only tools. Every reply is a cited answer, a quick quiz, or a proposed path change previewed as a diff, which only applies when you accept it and creates a new path version. It also writes "why this differs for you" notes and grades open answers. There is a Cmd+K palette and slash commands (`/goal`, `/skip`, `/explain`, `/quiz`). Every piece of content is labelled with its source: graph, agent or cache. | chat panel, `/palette`, `/chat/stream` | `agent`, `web` |
 
-The routes and modules are the target layout *(planned)*.
+The routes are the target layout *(planned)*. The pure planner modules (`graph`, `transfer`,
+`profile`, `gap`, `path`, `progress`) are built; `agent` and `web` are *(planned)*.
 
 ## Agent feature and what happens when the LLM fails
 
@@ -82,17 +83,34 @@ We chose our own trait over a LangChain port or rig-core. The reasons are in the
 
 ```sh
 cargo test
-cargo clippy -- -D warnings
+cargo clippy --all-targets -- -D warnings
 ```
 
-The pure core (`graph`, `gap`, `path`, `progress`) has unit tests. `OfflineTutor` and
-`AGENT_FAULT` drive the tests for failures.
+The pure planner core has unit tests in each module:
+
+| Module | What the tests cover |
+|---|---|
+| `graph` | Loading `skills.json` with Rust grafted in (101 nodes), the file's bytes unchanged, related links to C++ and Golang, parent chains, missing file and bad JSON errors |
+| `transfer` | Table integrity: about 15 concepts, the five false friends and six new-ground concepts, answer index in range, prerequisites resolve, The Book or Rust by Example links |
+| `profile` | Level validation (1 to 5) and "known" at level 3 or above |
+| `gap` | Gap sets for a graph goal and for Stack: Rust, unknown goal ids, the head-start count |
+| `path` | Prerequisite ordering, stable ties, cycle detection, step citations, append-only versions, the kept/dropped/inserted diff, dry runs |
+| `progress` | Step states derived from the evidence log, skipped steps naming the known skill, carry-over to a new version, the next step |
+
+`OfflineTutor` and `AGENT_FAULT` will drive the tests for failures *(planned)*.
 
 ## Repository layout
 
 | Path | Contents |
 |---|---|
-| `src/` | The Rust source |
+| `src/lib.rs` | The planner library: a pure core with no web, database or LLM code |
+| `src/graph.rs` | `SkillGraph`: loads `skills.json` read-only and grafts the Rust node (id 5000, related to C++ and Golang) |
+| `src/transfer.rs` | The static TypeScript-to-Rust transfer table: 16 concepts with kind, anchor, snippets, check question and link |
+| `src/profile.rs` | `Profile`, `ClaimedSkill`, `Level` (1 to 5) and `Goal` |
+| `src/gap.rs` | Gap computation, the head-start count and `PlanError` |
+| `src/path.rs` | Ordered steps, append-only `PathHistory`, `PathEdit`, dry runs and the version diff |
+| `src/progress.rs` | `Evidence`, derived `StepState` and the next step |
+| `src/main.rs` | A thin binary that loads the graph and prints a summary (the web server comes later) |
 | `skills.json` | The skill graph supplied with the challenge |
 | `STACK_TIERS.md` | The stack tiers table from the challenge |
 | `docs/CHALLENGE.md` | The original challenge brief and rules |
