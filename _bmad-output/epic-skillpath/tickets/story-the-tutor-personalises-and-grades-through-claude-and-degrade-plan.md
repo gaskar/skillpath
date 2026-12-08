@@ -3,7 +3,7 @@ title: 'The Tutor personalises and grades through Claude and degrades cleanly'
 type: feature
 ticket: '4'
 created: '2026-12-09'
-status: in-review
+status: built
 baseline_revision: '729cda2a4f3ffa2d9990d7bbca63463714da7169'
 route: full
 route_source: auto
@@ -137,6 +137,19 @@ deferred: []
 
 ## Review Triage Log
 
+### 2026-12-09 — Review pass
+- verdicts: 9 findings — high 0, medium 2, low 5, false 1, maybe-false 0
+- findings:
+  - `[medium]` `[patch]` `submit` ran the explanation review before storing the answer, so `read_answer` and the Review prefetch saw a stale or missing answer — `submit` now appends the evidence row first, reloads the log, then reviews and stores the review row (f1a7385).
+  - `[medium]` `[patch]` the answer was stored only after a review call of up to 20 s, so a dropped request lost it (REQ-28) — same root cause and fix as the row above (f1a7385).
+  - `[low]` `[patch]` a 429 round returned `RateLimited` without the single-call fallback that REQ-23 and the plan's Design Notes require — deleted the early-return arm; a second 429 still ends in the cache path; tests queue two 429s (f1a7385).
+  - `[low]` `[patch]` `the_loop_stops_after_four_tool_rounds` did not script the story's "asks for tools 6 times" row — the test now returns `tool_use` on all 6 responses and asserts 4 auto rounds, the final `tool_choice: none` call and one repair call; a second part checks 4 rounds plus an answer give one reply in 5 calls (f1a7385).
+  - `[low]` `[patch]` when the final `tool_choice: none` call still returned `tool_use`, the repair request carried a `tool_use` with no `tool_result` (an API 400, so Upstream instead of BadJson) — the repair request now keeps only the text blocks of the bad reply (f1a7385).
+  - `[low]` `[reject]` the note cache serves a same-version note as `agent` after the learner edits skill levels (no new version) — real but follows the plan's cache design, rarely met in the demo flow (skill edits mid-version), and the fix adds a profile fingerprint guard to the cache key; not worth it now.
+  - `[low]` `[patch]` README line 85 mixed built notes/grading with *(planned)* markers, so the INV-8 grep matched a line naming notes and grading — the planned chat items moved to their own "Tutor chat *(planned, story 5)*" row (f1a7385).
+  - `[false]` `[reject]` Retry grading can show and always fail for a pending review on a step dropped by a later version — the pending card renders only for the latest answer of a step on the current version (check page), so no Retry button is shown for a dropped step; the `/path?error=invalid` branch only answers crafted posts.
+  - `[low]` `[patch]` a goal reply of kind `answer` was used as suggestions but not cached, so every `/gaps` load called the model — that arm now caches its cites like `proposal` (f1a7385).
+
 ## Design Notes
 
 - **Model and request (checked 2026-12-09 against the bundled Claude API reference, H4):** model `claude-opus-5-5`; `anthropic-version: 2026-10-21`. On this model thinking is always on (never send `thinking: disabled` or `budget_tokens` - 400), forced `tool_choice` `any`/`tool` returns 400 (use `auto`; the final call after round 4 uses `{"type":"none"}`), no assistant prefill. Set `output_config: {"effort": "low"}` to fit the 20 s budget, `max_tokens` about 2000. Append the full assistant `content` (thinking blocks included, unchanged) before the user `tool_result` message; all `tool_result` blocks of a round go in one user message. Structured outputs (`output_config.format`) exist but are not used: the live request cannot be checked tonight, a schema mistake would 400 every call, and the reply is parsed with serde anyway (repair retry covers bad JSON). Record this in D4.
@@ -179,3 +192,37 @@ deferred: []
 - Port 3100 server with `AGENT_FAULT=timeout`, then `AGENT_FAULT=badjson`, no key: the step page shows the labelled graph fallback and "Agent offline" chip; a check with an explanation shows Pending review with Retry grading; JS off and on.
 - Canary-key run: no canary in logs or the DB.
 - Live key (person, morning): a step shows an `agent` note; an explanation is graded; Project goal "Rust web API with axum" shows graph skills to add.
+
+## Auto Run Result
+
+Status: built
+
+**Summary:** `ClaudeTutor` now sits behind the `Tutor` trait, server only. It runs a hand-written bounded loop over the Claude Messages API (`claude-opus-5-5`, effort `low`, `anthropic-version: 2026-10-21`): at most 4 rounds of the 11 read-only tools, then one `tool_choice: none` call; 8 s per call inside a 20 s turn; a pre-fetch single-call fallback; one repair retry; an in-memory note cache; and `AGENT_FAULT=timeout|badjson`. Pages show agent notes with cites, explanation verdicts, Pending review with Retry grading (an `ActionForm` that works with JS off), goal skill suggestions on `/gaps`, and labelled `graph`/`cache` fallbacks with the "Agent offline" chip. Commits: `e004f51` (code), `7784820` (D4 work log hash), `f1a7385` (review fixes).
+
+**Files changed:**
+- `src/agent/{mod,claude,model,tools}.rs`: trait, `ClaudeTutor` loop, Messages API types and HTTP client, read-only tools (replaces `src/agent.rs`).
+- `migrations/0003_reviews.sql`, `src/db.rs`: MC feedback and source on evidence rows; insert-only `reviews` table.
+- `src/web/{check,path,gaps,home,mod}.rs`, `src/app.rs`, `src/main.rs`: notes, notices, review block, `retry_review`, goal card, chip, startup wiring.
+- `Cargo.toml`/`Cargo.lock`: `reqwest` 0.13 (rustls) under `ssr` only; tokio `time`.
+- `tests/web.rs`: 10 new integration tests; `static/app.css` regenerated.
+- `README.md`, `.worklog/README.md`: agent section, failure table, D4 entry.
+
+**Review findings:** 9 findings. 7 patched (2 medium, 5 low), 0 deferred, 2 rejected: a `low` (cache serves a same-version note after skill edits; plan design, rare, fix adds a guard) and a `false` (no Retry button is shown for dropped steps).
+
+**Follow-up review recommended:** true. Two `medium` entries were patched (counts: high 0, medium 2, low 5). The unverified risk: the live Messages API request has never been sent with a real key, so the request body, tool-use exchange and reply parsing are proven only against `ScriptedModel`.
+
+**Verification:**
+- `cargo test --features ssr`: 51 unit and 39 web tests pass.
+- Both clippy commands are clean, and `cargo fmt --check` is clean.
+- `cargo tree` shows no reqwest in the hydrate build, and `cargo leptos build` succeeds.
+- The protected files are unchanged since the baseline.
+- `(planned)` remains only on chat panel items, and `git log --grep="Decision: D4"` lists `e004f51`, `7784820` and `f1a7385`.
+- The implementer's browser checks before the review fixes, on port 3100 with no key: `AGENT_FAULT=timeout` and `badjson` showed labelled fallbacks, the chip and Pending review with Retry, with JS on and off, and no overflow at 390 and 1440 px.
+- Canary-key run: the canary was found in no log, page or the DB.
+
+**Residual risks:**
+- The live-key check and spike H1-H5 were not run: there was no key overnight, and the user should try it in the morning.
+- Browser checks were not re-run after `f1a7385`, which changed no markup.
+- The note cache can serve an outdated note after skill edits within one path version (rejected finding).
+- No refusal `fallbacks` parameter: a refusal counts as an upstream failure.
+
