@@ -4,18 +4,70 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.100"
 
+[lib]
+crate-type = ["cdylib", "rlib"]
+
 [dependencies]
-askama = "0.16"
-axum = "0.8"
-axum-extra = { version = "0.12", features = ["cookie"] }
+leptos = "0.8"
+leptos_router = "0.8"
+leptos_meta = "0.8"
+leptos_axum = { version = "0.8", optional = true }
+axum = { version = "0.8", optional = true }
+axum-extra = { version = "0.12", features = ["cookie"], optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-sqlx = { version = "0.9", default-features = false, features = ["sqlite", "runtime-tokio", "migrate", "macros"] }
+sqlx = { version = "0.9", default-features = false, features = ["sqlite", "runtime-tokio", "migrate", "macros"], optional = true }
 thiserror = "2"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "net"] }
-tower-http = { version = "0.7", features = ["fs"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net"], optional = true }
+wasm-bindgen = { version = "0.2", optional = true }
+console_error_panic_hook = { version = "0.1", optional = true }
+
+[features]
+hydrate = ["leptos/hydrate", "dep:wasm-bindgen", "dep:console_error_panic_hook"]
+ssr = [
+  "dep:axum",
+  "dep:axum-extra",
+  "dep:tokio",
+  "dep:sqlx",
+  "dep:leptos_axum",
+  "leptos/ssr",
+  "leptos_meta/ssr",
+  "leptos_router/ssr",
+]
 
 [dev-dependencies]
 http-body-util = "0.1"
 tempfile = "3"
 tower = { version = "0.5", features = ["util"] }
+
+[[test]]
+name = "web"
+required-features = ["ssr"]
+
+[package.metadata.leptos]
+output-name = "skillpath"
+site-root = "target/site"
+site-pkg-dir = "pkg"
+style-file = "static/app.css"
+site-addr = "0.0.0.0:3000"
+reload-port = 3001
+env = "DEV"
+bin-features = ["ssr"]
+bin-default-features = false
+lib-features = ["hydrate"]
+lib-default-features = false
+lib-profile-release = "wasm-release"
+
+# Keep the dev build small on disk: line tables for our code, no debug info for dependencies.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.wasm-release]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"

@@ -1,0 +1,285 @@
+//! Hand-ported shadcn/ui components: Button, Badge, Card, Field, Alert, Sheet and the
+//! icons they use. Class strings follow DESIGN.md Components; Tailwind scans this file.
+
+use leptos::prelude::*;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ButtonVariant {
+    #[default]
+    Default,
+    Secondary,
+    Outline,
+    Ghost,
+    Destructive,
+    Link,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ButtonSize {
+    #[default]
+    Default,
+    Sm,
+    Xs,
+    Icon,
+}
+
+/// The shadcn Button classes for a variant and size.
+pub fn button_classes(variant: ButtonVariant, size: ButtonSize) -> String {
+    let base = "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50";
+    let variant = match variant {
+        ButtonVariant::Default => "bg-primary text-primary-foreground shadow hover:bg-primary/90",
+        ButtonVariant::Secondary => {
+            "bg-secondary text-secondary-foreground shadow-sm hover:bg-secondary/80"
+        }
+        ButtonVariant::Outline => {
+            "border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground"
+        }
+        ButtonVariant::Ghost => "hover:bg-accent hover:text-accent-foreground",
+        ButtonVariant::Destructive => {
+            "bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90"
+        }
+        ButtonVariant::Link => "text-primary underline-offset-4 hover:underline",
+    };
+    let size = match size {
+        ButtonSize::Default => "h-9 px-4 py-2",
+        ButtonSize::Sm => "h-8 px-3 text-xs",
+        ButtonSize::Xs => "h-7 px-2 text-xs",
+        ButtonSize::Icon => "size-9",
+    };
+    format!("{base} {variant} {size}")
+}
+
+/// A submit button.
+#[component]
+pub fn Button(
+    #[prop(optional)] variant: ButtonVariant,
+    #[prop(optional)] size: ButtonSize,
+    #[prop(optional)] aria_label: Option<String>,
+    children: Children,
+) -> impl IntoView {
+    view! {
+        <button type="submit" class=button_classes(variant, size) aria-label=aria_label>
+            {children()}
+        </button>
+    }
+}
+
+/// A link styled as a button.
+#[component]
+pub fn LinkButton(
+    href: &'static str,
+    #[prop(optional)] variant: ButtonVariant,
+    #[prop(optional)] size: ButtonSize,
+    children: Children,
+) -> impl IntoView {
+    view! {
+        <a href=href class=button_classes(variant, size)>
+            {children()}
+        </a>
+    }
+}
+
+/// A shadcn Badge. Variants: outline, primary, success, warning, info, destructive.
+/// Kind badges are `full` (pill shaped). A `wrap` badge breaks long text onto more lines
+/// instead of widening the page on a phone.
+#[component]
+pub fn Badge(
+    #[prop(default = "outline")] variant: &'static str,
+    #[prop(optional)] full: bool,
+    #[prop(optional)] wrap: bool,
+    children: Children,
+) -> impl IntoView {
+    let shape = if full { "rounded-full" } else { "rounded-md" };
+    let space = if wrap {
+        "max-w-full whitespace-normal"
+    } else {
+        "whitespace-nowrap"
+    };
+    let colors = match variant {
+        "primary" => "border-primary/30 bg-primary/10 text-primary",
+        "success" => "border-transparent bg-success-muted text-success",
+        "warning" => "border-transparent bg-warning-muted text-warning",
+        "info" => "border-transparent bg-info-muted text-info",
+        "destructive" => "border-transparent bg-destructive text-destructive-foreground",
+        _ => "text-foreground",
+    };
+    let class = format!(
+        "inline-flex items-center gap-1 border px-2 py-0.5 text-xs font-semibold {space} {shape} {colors}"
+    );
+    view! { <span class=class>{children()}</span> }
+}
+
+/// Source badge: every generated block says where it came from.
+#[component]
+pub fn SourceBadge(name: &'static str) -> impl IntoView {
+    view! {
+        <span class="inline-flex items-center gap-1 rounded-sm border px-1.5 font-mono text-[11px] font-semibold leading-[18px] text-muted-foreground">
+            <span class="font-normal">"source:"</span>
+            {name}
+        </span>
+    }
+}
+
+/// Node chip: a dashed mono chip naming a graph node or concept.
+#[component]
+pub fn NodeChip(text: String) -> impl IntoView {
+    view! {
+        <span class="inline-flex items-center gap-1 whitespace-nowrap rounded-sm border border-dashed px-1.5 font-mono text-[11px] leading-[18px] text-muted-foreground">
+            {text}
+        </span>
+    }
+}
+
+/// A shadcn Card.
+#[component]
+pub fn Card(children: Children) -> impl IntoView {
+    view! {
+        <section class="rounded-xl border bg-card text-card-foreground shadow-sm">{children()}</section>
+    }
+}
+
+/// A card title with an optional description.
+#[component]
+pub fn CardHeader(
+    title: &'static str,
+    #[prop(optional)] description: Option<&'static str>,
+) -> impl IntoView {
+    view! {
+        <div>
+            <h2 class="text-base font-semibold">{title}</h2>
+            {description.map(|d| view! { <p class="text-sm text-muted-foreground">{d}</p> })}
+        </div>
+    }
+}
+
+/// The shadcn Input classes; an invalid field gets the destructive border and ring.
+pub fn input_classes(invalid: bool) -> &'static str {
+    if invalid {
+        "flex h-9 w-full rounded-md border bg-transparent px-3 py-1 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 border-destructive focus-visible:ring-destructive"
+    } else {
+        "flex h-9 w-full rounded-md border bg-transparent px-3 py-1 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 border-input focus-visible:ring-ring"
+    }
+}
+
+/// The shadcn Select classes.
+pub fn select_classes(invalid: bool) -> &'static str {
+    if invalid {
+        "flex h-9 w-full items-center rounded-md border bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 border-destructive focus-visible:ring-destructive"
+    } else {
+        "flex h-9 w-full items-center rounded-md border bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 border-input focus-visible:ring-ring"
+    }
+}
+
+/// A text input posted as `form[id]`. An error sets `aria-invalid` and shows the message
+/// under the field; the entered value is kept.
+#[component]
+pub fn TextField(
+    id: String,
+    value: String,
+    label: String,
+    #[prop(optional_no_strip)] error: Option<&'static str>,
+    #[prop(optional)] placeholder: Option<&'static str>,
+    #[prop(default = "text")] inputmode: &'static str,
+    #[prop(optional)] maxlength: Option<&'static str>,
+) -> impl IntoView {
+    let name = format!("form[{id}]");
+    let describedby = error.map(|_| format!("{id}-error"));
+    view! {
+        <input
+            id=id.clone()
+            name=name
+            value=value
+            aria-label=label
+            inputmode=inputmode
+            class=input_classes(error.is_some())
+            placeholder=placeholder
+            maxlength=maxlength
+            aria-invalid=error.map(|_| "true")
+            aria-describedby=describedby
+        />
+        <FieldMessage id=id error=error/>
+    }
+}
+
+/// The error message under a field, if any.
+#[component]
+pub fn FieldMessage(
+    id: String,
+    #[prop(optional_no_strip)] error: Option<&'static str>,
+) -> impl IntoView {
+    error.map(|message| {
+        view! {
+            <p id=format!("{id}-error") class="mt-1 text-xs text-destructive">
+                {message}
+            </p>
+        }
+    })
+}
+
+/// A shadcn Alert with `role="status"`. Variants: success, warning, info, destructive.
+#[component]
+pub fn Alert(variant: &'static str, children: Children) -> impl IntoView {
+    let colors = match variant {
+        "success" => "border-success/30 bg-success-muted text-success",
+        "warning" => "border-warning/30 bg-warning-muted text-warning",
+        "info" => "border-info/30 bg-info-muted text-info",
+        _ => "border-destructive/50 text-destructive",
+    };
+    view! {
+        <div role="status" class=format!("rounded-lg border px-4 py-3 text-sm {colors}")>
+            {children()}
+        </div>
+    }
+}
+
+/// A side sheet for small screens: a `<details>` disclosure, so it opens without JavaScript.
+/// Hidden from `lg` up, where the sidebar is always shown.
+#[component]
+pub fn Sheet(label: &'static str, children: Children) -> impl IntoView {
+    view! {
+        <details class="group lg:hidden">
+            <summary
+                class="inline-flex size-9 cursor-pointer list-none items-center justify-center rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                aria-label=label
+            >
+                <Icon name="menu"/>
+                <span class="sr-only">{label}</span>
+            </summary>
+            <div class="absolute left-0 top-14 z-20 flex max-h-[calc(100vh-3.5rem)] w-72 max-w-[85vw] flex-col overflow-y-auto border-b border-r bg-sidebar pb-2 pt-3 text-sidebar-foreground shadow-lg">
+                {children()}
+            </div>
+        </details>
+    }
+}
+
+/// Inline lucide-style icons: 2px stroke on a 24 grid.
+#[component]
+pub fn Icon(name: &'static str, #[prop(default = "size-4")] class: &'static str) -> impl IntoView {
+    let path = match name {
+        "user" => view! {
+            <circle cx="12" cy="8" r="4"></circle>
+            <path d="M6 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"></path>
+        }
+        .into_any(),
+        "list" => {
+            view! { <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path> }.into_any()
+        }
+        "plus" => view! { <path d="M5 12h14M12 5v14"></path> }.into_any(),
+        "menu" => view! { <path d="M4 6h16M4 12h16M4 18h16"></path> }.into_any(),
+        _ => view! { <path d="M20 6 9 17l-5-5"></path> }.into_any(),
+    };
+    view! {
+        <svg
+            class=format!("{class} shrink-0")
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+        >
+            {path}
+        </svg>
+    }
+}

@@ -13,41 +13,50 @@ genuinely new ground.
 
 **Rust** (far tier from a TypeScript home stack).
 
-> Frontend change in progress: the UI is moving from server-rendered askama pages to
-> [Leptos](https://leptos.dev) 0.8 (Rust components, rendered on the server and hydrated in the
-> browser, built with `cargo-leptos`), so the whole codebase stays Rust. See the
-> [decision record](_bmad-output/decision-record-leptos-frontend/decision-record-leptos-frontend.md).
-> The list below describes what is in the repository today. The askama templates and htmx will be
-> replaced *(planned)*.
-
-- [axum](https://github.com/tokio-rs/axum) on tokio: web server, rendered on the server
-- [askama](https://github.com/askama-rs/askama): HTML templates checked at compile time
+- [axum](https://github.com/tokio-rs/axum) on tokio: the web server
+- [Leptos](https://leptos.dev) 0.8: the UI as Rust components, rendered on the server and hydrated
+  in the browser from WebAssembly. Every state change is a Leptos server function behind a form, so
+  every page and action also works with JavaScript off
+- [cargo-leptos](https://github.com/leptos-rs/cargo-leptos) 0.3.13: builds the server and the WASM
+  bundle with one command
 - [sqlx](https://github.com/launchbadge/sqlx) with SQLite: storage. Queries are checked at runtime, so the build needs no database; migrations are embedded at compile time
 - serde and reqwest: the skill graph and LLM calls, including our own bounded tool loop for the Tutor chat
 - thiserror: typed errors
-- The [shadcn/ui](https://ui.shadcn.com) look, without React: shadcn's design tokens and component markup in askama templates, styled with the [Tailwind CSS standalone CLI](https://tailwindcss.com/blog/standalone-cli) (one binary, no Node)
-- [htmx](https://htmx.org), a copy kept in the repo: form swaps and server-sent events for streaming chat replies
+- The [shadcn/ui](https://ui.shadcn.com) look, without React: shadcn's design tokens and component
+  markup hand-ported into a small Rust `ui` module, styled with the
+  [Tailwind CSS standalone CLI](https://tailwindcss.com/blog/standalone-cli) (one binary, no Node)
 
-There is no JavaScript or TypeScript build step and no frontend framework. The app is written in Rust
-and HTML. The browser runs only the copy of htmx kept in the repo.
+There is no JavaScript or TypeScript build step and no frontend framework outside Rust. The browser
+runs only the WASM bundle and the small JS glue that wasm-bindgen generates for it.
 
 ## Run it locally
 
-You need a Rust toolchain (stable, edition 2024).
+You need a Rust toolchain (stable, edition 2024), the WASM target and cargo-leptos. Install the
+two once:
 
 ```sh
-cargo run
+rustup target add wasm32-unknown-unknown
+cargo install cargo-leptos --locked --version 0.3.13
+```
+
+Then build and run the server and the WASM bundle:
+
+```sh
+cargo leptos serve
 ```
 
 Then open http://localhost:3000. The server listens on port 3000 and prints the URL when it
-is ready. The layout is desktop-first and still works on a phone.
+is ready. On its first build cargo-leptos downloads the matching `wasm-bindgen` CLI from GitHub;
+when GitHub is not reachable, install it from crates.io instead with
+`cargo install wasm-bindgen-cli --locked --version 0.2.130` (the version in `Cargo.lock`), and
+cargo-leptos uses that one. The layout is desktop-first and still works on a phone.
 
 The data lives in `skillpath.db`, a SQLite file created in the working directory on the first
 run and seeded with one demo profile, "Sam (demo)" (TypeScript developer, goal Stack: Rust).
 The file is git-ignored; delete it to reset.
 
-The stylesheet `static/app.css` and `static/vendor/htmx.min.js` are committed, so no other tools
-are needed. To rebuild the CSS after changing a template, download the
+The stylesheet `static/app.css` is committed and cargo-leptos serves it as is, so no other tools
+are needed. To rebuild the CSS after changing classes in `src/`, download the
 [Tailwind CSS v3.4.17 standalone CLI](https://github.com/tailwindlabs/tailwindcss/releases/tag/v3.4.17)
 for your platform to `bin/tailwindcss` (git-ignored) and run:
 
@@ -105,8 +114,9 @@ We chose our own trait over a LangChain port or rig-core. The reasons are in the
 ## Tests
 
 ```sh
-cargo test
-cargo clippy --all-targets -- -D warnings
+cargo test --features ssr
+cargo clippy --all-targets --features ssr -- -D warnings
+cargo clippy --features hydrate --target wasm32-unknown-unknown -- -D warnings
 ```
 
 The pure planner core has unit tests in each module:
@@ -120,17 +130,20 @@ The pure planner core has unit tests in each module:
 | `path` | Prerequisite ordering, stable ties, cycle detection, step citations, append-only versions, the kept/dropped/inserted diff, dry runs |
 | `progress` | Step states derived from the evidence log, skipped steps naming the known skill, carry-over to a new version, the next step |
 
-`tests/web.rs` drives the axum router in process (`tower::ServiceExt::oneshot`) against a
-temporary SQLite file:
+`tests/web.rs` drives the full Leptos router in process (`tower::ServiceExt::oneshot`) against a
+temporary SQLite file. Actions post to their server functions (`/api/save_profile`,
+`/api/create_profile`, `/api/select_profile`, `/api/add_gap`, `/api/remove_gap`) as plain forms,
+the way a browser with JavaScript off sends them:
 
 | Area | What the tests cover |
 |---|---|
-| Startup | Every page returns 200 with no API key and shows "Offline mode"; with the flag on it shows "Agent on"; htmx is loaded with `defer` |
+| Startup | Every page returns 200 with no API key, renders inside the app shell (switcher, Profile and Gaps links, top-bar chip slot) and shows "Offline mode"; with the flag on it shows "Agent on" |
 | Profiles | The seed runs once on an empty database; creating a profile stores path v1 and selects it; the switcher cookie, with fallback to the first profile; reopening the same file keeps profiles, skills, goals and versions |
-| Profile form | Role, Project and Stack goals round-trip; 422 with the message under the field and every value kept for bad years, a missing level, an unknown or duplicate skill, an empty name or goal, a long note; an unchanged goal appends no version; a goal change appends v(n+1) |
+| Profile form | Role, Project and Stack goals round-trip, with every goal field in the page; a rejected form redirects back with the message under the field and every value kept for bad years, a missing level, an unknown or duplicate skill, an empty name or goal, a long note; an unchanged goal appends no version; a goal change appends v(n+1) |
 | Gaps | The head start appears before the gap table (0 of 0 with "Add gaps by hand." when the goal has no graph node); removing and adding a gap append a version; a missing, duplicate or unknown gap shows an error alert and appends nothing; unknown flash codes are never echoed |
+| Version conflict | A save that loses the race for a path version number retries once with the next number, then shows an error alert instead of a 500 page; racing gap edits all answer with a redirect |
 
-Every `POST` test asserts `303 See Other` and its `Location`, because every action works with
+Every `POST` test asserts a redirect and its `Location`, because every action works with
 JavaScript off.
 
 `OfflineTutor` and `AGENT_FAULT` will drive the tests for failures *(planned)*.
@@ -139,7 +152,7 @@ JavaScript off.
 
 | Path | Contents |
 |---|---|
-| `src/lib.rs` | The library root: the pure planner core (no web, database or LLM code) plus the `db` and `web` adapters |
+| `src/lib.rs` | The library root: the pure planner core (no web, database or LLM code), the `db` and `web` adapters, and the `hydrate` entry point of the WASM bundle |
 | `src/graph.rs` | `SkillGraph`: loads `skills.json` read-only and grafts the Rust node (id 5000, related to C++ and Golang) |
 | `src/transfer.rs` | The static TypeScript-to-Rust transfer table: 16 concepts with kind, anchor, snippets, check question and link |
 | `src/profile.rs` | `Profile`, `ClaimedSkill`, `Level` (1 to 5) and `Goal` |
@@ -147,13 +160,14 @@ JavaScript off.
 | `src/path.rs` | Ordered steps, append-only `PathHistory`, `PathEdit`, dry runs and the version diff |
 | `src/progress.rs` | `Evidence`, derived `StepState` and the next step |
 | `src/db.rs` | `Db`: SQLite through sqlx with runtime queries; profiles, claimed skills and insert-only path version rows; seeds "Sam (demo)" |
-| `src/web/` | The axum adapter: `mod.rs` (state, router, shell, errors), `profile.rs` (profile form, validation, switcher), `gaps.rs` (head start, gap table, add and remove) |
-| `src/main.rs` | The server: loads `skills.json`, opens `skillpath.db`, checks only whether `ANTHROPIC_API_KEY` is set, and listens on port 3000 |
+| `src/app.rs` | The Leptos app: HTML shell, routes and the app shell (sidebar with the profile switcher, top bar with the status chip slot) |
+| `src/ui.rs` | Hand-ported shadcn components: Button, Badge, Card, Field, Alert, Sheet and icons |
+| `src/web/` | Pages and server functions: `mod.rs` (state, router, cookie, version-conflict retry), `profile.rs` (profile form, validation, switcher), `gaps.rs` (head start, gap table, add and remove) |
+| `src/main.rs` | The server (`ssr` feature): loads `skills.json`, opens `skillpath.db`, checks only whether `ANTHROPIC_API_KEY` is set, and listens on port 3000 |
 | `migrations/` | The SQLite schema, embedded into the binary at compile time |
-| `templates/` | askama pages (`base.html`, `profile.html`, `gaps.html`, `error.html`) and the `ui/` macros for buttons, badges, cards, fields, alerts, icons and the sidebar |
-| `static/` | `input.css` (shadcn tokens, light and dark), the generated `app.css`, and `vendor/htmx.min.js` (htmx 2.0.11) |
+| `static/` | `input.css` (shadcn tokens, light and dark) and the generated `app.css`, served by cargo-leptos |
 | `tailwind.config.js` | Tailwind v3 config for the standalone CLI: colours mapped to the shadcn CSS variables |
-| `tests/web.rs` | Integration tests for the web routes and storage |
+| `tests/web.rs` | Integration tests for the pages, server functions and storage |
 | `skills.json` | The skill graph supplied with the challenge |
 | `STACK_TIERS.md` | The stack tiers table from the challenge |
 | `docs/CHALLENGE.md` | The original challenge brief and rules |

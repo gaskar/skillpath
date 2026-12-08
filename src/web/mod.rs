@@ -1,148 +1,59 @@
-//! The web adapter: axum routes rendering askama templates (decision D1).
+//! The web adapter: Leptos pages and server functions (decision D1).
 //!
-//! Every action is a plain form post answered with `303 See Other` to a `GET`, so the app
-//! works with JavaScript off. A validation failure re-renders the form with status 422.
+//! Every state change is a server function behind an `ActionForm`. With JavaScript off the
+//! form posts as a plain form and the server function answers with a redirect to a page
+//! that shows the change; with JavaScript on the same form posts through the hydrated client.
+//! Flash alerts travel as codes in the query string and are rendered from fixed maps.
 
-mod gaps;
-mod profile;
+pub mod gaps;
+pub mod profile;
 
-use std::sync::Arc;
-
-use askama::Template;
-use axum::Router;
-use axum::http::StatusCode;
-use axum::response::{Html, IntoResponse, Redirect, Response};
-use axum::routing::{get, post};
-use axum_extra::extract::CookieJar;
-use axum_extra::extract::cookie::{Cookie, SameSite};
-use thiserror::Error;
-use tower_http::services::ServeDir;
-
-use crate::db::{Db, DbError, ProfileId, ProfileSummary};
-use crate::gap::PlanError;
-use crate::graph::SkillGraph;
-use crate::path::PathHistory;
-use crate::profile::{Goal, Profile};
+use serde::{Deserialize, Serialize};
 
 /// The cookie that holds the selected profile id.
 pub const PROFILE_COOKIE: &str = "profile";
 
-/// Shared state for every handler.
-#[derive(Clone)]
-pub struct AppState {
-    pub db: Db,
-    pub graph: Arc<SkillGraph>,
-    /// Whether `ANTHROPIC_API_KEY` was present at startup. The key itself is never kept.
-    pub agent_on: bool,
+/// A flash alert, always chosen from a fixed message map.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Flash {
+    pub variant: &'static str,
+    pub message: String,
 }
 
-/// All routes, plus `/static` served from the `static/` directory.
-pub fn router(state: AppState) -> Router {
-    Router::new()
-        .route("/", get(|| async { Redirect::to("/profile") }))
-        .route("/profile", get(profile::show).post(profile::save))
-        .route("/profile/new", get(profile::new_form))
-        .route("/profiles", post(profile::create))
-        .route("/profile/select", post(profile::select))
-        .route("/gaps", get(gaps::show))
-        .route("/gaps/add", post(gaps::add))
-        .route("/gaps/remove", post(gaps::remove))
-        .nest_service("/static", ServeDir::new("static"))
-        .with_state(state)
-}
+impl Flash {
+    pub fn success(message: impl Into<String>) -> Flash {
+        Flash {
+            variant: "success",
+            message: message.into(),
+        }
+    }
 
-/// An internal failure. Rendered as a plain 500 page that names no detail.
-#[derive(Debug, Error)]
-pub enum AppError {
-    #[error(transparent)]
-    Db(#[from] DbError),
-    #[error("planner error: {0}")]
-    Plan(#[from] PlanError),
-    #[error("template error: {0}")]
-    Render(#[from] askama::Error),
-    #[error("there are no profiles")]
-    NoProfile,
-}
-
-#[derive(Template)]
-#[template(path = "error.html")]
-struct ErrorPage;
-
-impl IntoResponse for AppError {
-    fn into_response(self) -> Response {
-        eprintln!("skillpath: internal error: {self}");
-        let body = ErrorPage.render().unwrap_or_else(|_| {
-            "<!DOCTYPE html><title>Server error</title><p>Something went wrong on the server.</p>"
-                .to_string()
-        });
-        (StatusCode::INTERNAL_SERVER_ERROR, Html(body)).into_response()
+    pub fn error(message: &'static str) -> Flash {
+        Flash {
+            variant: "destructive",
+            message: message.to_string(),
+        }
     }
 }
 
-/// Renders a template with a status code.
-fn render(status: StatusCode, template: &impl Template) -> Result<Response, AppError> {
-    Ok((status, Html(template.render()?)).into_response())
-}
-
-/// The selected profile, its path history and the switcher list.
-struct Selected {
-    id: ProfileId,
-    profile: Profile,
-    history: PathHistory,
-    profiles: Vec<ProfileSummary>,
-}
-
-/// The profile named by the cookie, or the lowest id when the cookie is missing or unknown.
-async fn selected(state: &AppState, jar: &CookieJar) -> Result<Selected, AppError> {
-    let profiles = state.db.list_profiles().await?;
-    let wanted = jar
-        .get(PROFILE_COOKIE)
-        .and_then(|c| c.value().parse::<ProfileId>().ok());
-    let id = wanted
-        .filter(|id| profiles.iter().any(|p| p.id == *id))
-        .or_else(|| profiles.first().map(|p| p.id))
-        .ok_or(AppError::NoProfile)?;
-    let (profile, history) = state
-        .db
-        .load_profile(&state.graph, id)
-        .await?
-        .ok_or(AppError::NoProfile)?;
-    Ok(Selected {
-        id,
-        profile,
-        history,
-        profiles,
-    })
-}
-
-fn profile_cookie(id: ProfileId) -> Cookie<'static> {
-    Cookie::build((PROFILE_COOKIE, id.to_string()))
-        .path("/")
-        .http_only(true)
-        .same_site(SameSite::Lax)
-        .build()
-}
-
-/// "Stack: Rust", "Role: Backend developer", "Project: axum API".
-pub fn goal_label(graph: &SkillGraph, goal: &Goal) -> String {
-    match goal {
-        Goal::Role(text) => format!("Role: {text}"),
-        Goal::Project(text) => format!("Project: {text}"),
-        Goal::Stack(id) => format!("Stack: {}", graph.name(*id)),
-    }
+/// Parses a `created=N` flash value into "Path vN created.".
+pub fn created_alert(value: Option<&str>) -> Option<Flash> {
+    value
+        .and_then(|v| v.parse::<u32>().ok())
+        .map(|n| Flash::success(format!("Path v{n} created.")))
 }
 
 /// One entry in the sidebar's profile switcher.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SwitcherEntry {
-    pub id: ProfileId,
+    pub id: i64,
     pub name: String,
     pub selected: bool,
 }
 
 /// What the page shell (sidebar and top bar) shows.
-pub struct Shell {
-    pub nav: &'static str,
-    pub title: &'static str,
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShellData {
     pub profiles: Vec<SwitcherEntry>,
     pub name: String,
     pub initial: String,
@@ -152,12 +63,238 @@ pub struct Shell {
     pub agent_on: bool,
 }
 
-impl Shell {
-    fn new(state: &AppState, sel: &Selected, nav: &'static str, title: &'static str) -> Shell {
+/// The shell data for the selected profile.
+#[leptos::server(prefix = "/api", endpoint = "shell")]
+pub async fn get_shell() -> Result<ShellData, leptos::prelude::ServerFnError> {
+    async {
+        let state = server::state()?;
+        let sel = server::selected(&state).await?;
+        Ok(server::shell_data(&state, &sel))
+    }
+    .await
+    .map_err(server::internal)
+}
+
+#[cfg(feature = "ssr")]
+pub use server::{AppError, AppState, Commit, Stash, commit_version, goal_label, router};
+
+#[cfg(feature = "ssr")]
+pub mod server {
+    //! Server-only parts: state, the selected-profile cookie, errors and the router.
+
+    use std::collections::VecDeque;
+    use std::collections::hash_map::RandomState;
+    use std::future::Future;
+    use std::hash::{BuildHasher, Hasher};
+    use std::pin::Pin;
+    use std::sync::{Arc, Mutex, OnceLock};
+
+    use axum::Router;
+    use axum::extract::FromRef;
+    use axum::http::{HeaderValue, header};
+    use axum::response::Redirect;
+    use axum::routing::get;
+    use axum_extra::extract::CookieJar;
+    use axum_extra::extract::cookie::{Cookie, SameSite};
+    use leptos::config::LeptosOptions;
+    use leptos::prelude::*;
+    use leptos_axum::{AxumRouteListing, LeptosRoutes, ResponseOptions, generate_route_list};
+    use thiserror::Error;
+
+    use super::{PROFILE_COOKIE, ShellData, SwitcherEntry};
+    use crate::app::{App, shell};
+    use crate::db::{Db, DbError, ProfileId, ProfileSummary};
+    use crate::gap::PlanError;
+    use crate::graph::SkillGraph;
+    use crate::path::{PathEdit, PathHistory, PathVersion};
+    use crate::profile::{Goal, Profile};
+
+    /// How many rejected forms the stash keeps before dropping the oldest.
+    const STASH_SIZE: usize = 64;
+
+    /// Rejected profile forms, kept briefly so a plain-form redirect can show the entered
+    /// values and field errors. Keyed by an opaque id carried in the query string.
+    #[derive(Clone, Default)]
+    pub struct Stash {
+        entries: Arc<Mutex<VecDeque<(u64, StashedForm)>>>,
+        keys: RandomState,
+    }
+
+    /// A rejected form: which page it came from and the raw posted pairs.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct StashedForm {
+        pub is_new: bool,
+        pub pairs: Vec<(String, String)>,
+    }
+
+    impl Stash {
+        /// Stores a rejected form and returns its opaque id.
+        pub fn put(&self, form: StashedForm) -> u64 {
+            let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+            let mut hasher = self.keys.build_hasher();
+            hasher.write_usize(entries.len());
+            hasher.write_u64(entries.back().map_or(0, |(id, _)| *id));
+            let id = hasher.finish();
+            if entries.len() >= STASH_SIZE {
+                entries.pop_front();
+            }
+            entries.push_back((id, form));
+            id
+        }
+
+        /// The rejected form with this id, if it is still kept.
+        pub fn get(&self, id: u64) -> Option<StashedForm> {
+            let entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+            entries
+                .iter()
+                .find(|(key, _)| *key == id)
+                .map(|(_, form)| form.clone())
+        }
+    }
+
+    /// Shared state for every server function and page.
+    #[derive(Clone)]
+    pub struct AppState {
+        pub db: Db,
+        pub graph: Arc<SkillGraph>,
+        /// Whether `ANTHROPIC_API_KEY` was present at startup. The key itself is never kept.
+        pub agent_on: bool,
+        pub leptos_options: LeptosOptions,
+        pub stash: Stash,
+    }
+
+    impl AppState {
+        pub fn new(
+            db: Db,
+            graph: Arc<SkillGraph>,
+            agent_on: bool,
+            leptos_options: LeptosOptions,
+        ) -> AppState {
+            AppState {
+                db,
+                graph,
+                agent_on,
+                leptos_options,
+                stash: Stash::default(),
+            }
+        }
+    }
+
+    impl FromRef<AppState> for LeptosOptions {
+        fn from_ref(state: &AppState) -> LeptosOptions {
+            state.leptos_options.clone()
+        }
+    }
+
+    /// The Leptos pages, their server functions, `/` and the static files under the site root.
+    pub fn router(state: AppState) -> Router {
+        // The route list is generated once per process: generating it renders the app in a
+        // special mode, which must not overlap with page renders on the same thread.
+        static ROUTES: OnceLock<Vec<AxumRouteListing>> = OnceLock::new();
+        let routes = ROUTES.get_or_init(|| generate_route_list(App)).clone();
+        let options = state.leptos_options.clone();
+        Router::new()
+            .route("/", get(|| async { Redirect::to("/profile") }))
+            .leptos_routes(&state, routes, move || shell(options.clone()))
+            .fallback(leptos_axum::file_and_error_handler::<AppState, _>(shell))
+            .with_state(state)
+    }
+
+    /// An internal failure. Logged on the server; the client only sees a generic message.
+    #[derive(Debug, Error)]
+    pub enum AppError {
+        #[error(transparent)]
+        Db(#[from] DbError),
+        #[error("planner error: {0}")]
+        Plan(#[from] PlanError),
+        #[error("request error: {0}")]
+        Request(String),
+        #[error("there are no profiles")]
+        NoProfile,
+    }
+
+    /// Logs an internal failure and hands the client a message with no detail.
+    pub fn internal(err: AppError) -> ServerFnError {
+        eprintln!("skillpath: internal error: {err}");
+        ServerFnError::new("Something went wrong on the server.")
+    }
+
+    /// The app state from the server function or render context.
+    pub fn state() -> Result<AppState, AppError> {
+        use_context::<AppState>().ok_or_else(|| AppError::Request("no app state".into()))
+    }
+
+    /// The selected profile, its path history and the switcher list.
+    pub struct Selected {
+        pub id: ProfileId,
+        pub profile: Profile,
+        pub history: PathHistory,
+        pub profiles: Vec<ProfileSummary>,
+    }
+
+    /// The profile named by the cookie, or the lowest id when the cookie is missing or unknown.
+    pub async fn selected(state: &AppState) -> Result<Selected, AppError> {
+        let jar: CookieJar = leptos_axum::extract()
+            .await
+            .map_err(|e| AppError::Request(e.to_string()))?;
+        let profiles = state.db.list_profiles().await?;
+        let wanted = jar
+            .get(PROFILE_COOKIE)
+            .and_then(|c| c.value().parse::<ProfileId>().ok());
+        let id = wanted
+            .filter(|id| profiles.iter().any(|p| p.id == *id))
+            .or_else(|| profiles.first().map(|p| p.id))
+            .ok_or(AppError::NoProfile)?;
+        let (profile, history) = state
+            .db
+            .load_profile(&state.graph, id)
+            .await?
+            .ok_or(AppError::NoProfile)?;
+        Ok(Selected {
+            id,
+            profile,
+            history,
+            profiles,
+        })
+    }
+
+    /// The stored path history of a profile, read again after a version conflict.
+    pub async fn reload_history(state: &AppState, id: ProfileId) -> Result<PathHistory, AppError> {
+        state
+            .db
+            .load_profile(&state.graph, id)
+            .await?
+            .map(|(_, history)| history)
+            .ok_or(AppError::NoProfile)
+    }
+
+    /// Sets the `profile` cookie on the response.
+    pub fn set_profile_cookie(id: ProfileId) {
+        let cookie = Cookie::build((PROFILE_COOKIE, id.to_string()))
+            .path("/")
+            .http_only(true)
+            .same_site(SameSite::Lax)
+            .build();
+        if let (Some(res), Ok(value)) = (
+            use_context::<ResponseOptions>(),
+            HeaderValue::from_str(&cookie.to_string()),
+        ) {
+            res.append_header(header::SET_COOKIE, value);
+        }
+    }
+
+    /// "Stack: Rust", "Role: Backend developer", "Project: axum API".
+    pub fn goal_label(graph: &SkillGraph, goal: &Goal) -> String {
+        match goal {
+            Goal::Role(text) => format!("Role: {text}"),
+            Goal::Project(text) => format!("Project: {text}"),
+            Goal::Stack(id) => format!("Stack: {}", graph.name(*id)),
+        }
+    }
+
+    pub fn shell_data(state: &AppState, sel: &Selected) -> ShellData {
         let current = sel.history.current();
-        Shell {
-            nav,
-            title,
+        ShellData {
             profiles: sel
                 .profiles
                 .iter()
@@ -182,41 +319,56 @@ impl Shell {
         }
     }
 
-    /// The path the switcher returns to.
-    pub fn next(&self) -> &'static str {
-        if self.nav == "gaps" {
-            "/gaps"
-        } else {
-            "/profile"
-        }
-    }
-}
-
-/// A flash alert, always chosen from a fixed message map.
-pub struct Alert {
-    pub variant: &'static str,
-    pub message: String,
-}
-
-impl Alert {
-    fn success(message: impl Into<String>) -> Alert {
-        Alert {
-            variant: "success",
-            message: message.into(),
-        }
+    /// The outcome of appending a path version.
+    #[derive(Debug)]
+    pub enum Commit {
+        /// The version with this number was stored.
+        Created(u32),
+        /// The edit does not apply to the current path.
+        Rejected(PlanError),
+        /// Another save took the version number twice in a row.
+        Conflict,
     }
 
-    fn error(message: &'static str) -> Alert {
-        Alert {
-            variant: "destructive",
-            message: message.to_string(),
+    fn is_unique_violation(err: &DbError) -> bool {
+        matches!(err, DbError::Sqlx(sqlx::Error::Database(e)) if e.is_unique_violation())
+    }
+
+    /// A boxed future returned by the `reload` and `store` steps of [`commit_version`].
+    pub type Step<'a, T, E> = Pin<Box<dyn Future<Output = Result<T, E>> + Send + 'a>>;
+
+    /// Applies `edit` to `history` and stores the new version with `store`. When another
+    /// save took that version number, reloads the history and tries once more with the next
+    /// number; a second conflict is reported as [`Commit::Conflict`], never as an error page.
+    pub async fn commit_version<'a>(
+        graph: &SkillGraph,
+        profile: &Profile,
+        history: PathHistory,
+        edit: &PathEdit,
+        reload: impl FnOnce() -> Step<'a, PathHistory, AppError>,
+        store: impl Fn(PathVersion) -> Step<'a, (), DbError>,
+    ) -> Result<Commit, AppError> {
+        let mut history = history;
+        let first = match history.apply(graph, profile, edit) {
+            Ok(version) => version.clone(),
+            Err(err) => return Ok(Commit::Rejected(err)),
+        };
+        let number = first.number;
+        match store(first).await {
+            Ok(()) => return Ok(Commit::Created(number)),
+            Err(err) if is_unique_violation(&err) => {}
+            Err(err) => return Err(err.into()),
+        }
+        let mut history = reload().await?;
+        let second = match history.apply(graph, profile, edit) {
+            Ok(version) => version.clone(),
+            Err(err) => return Ok(Commit::Rejected(err)),
+        };
+        let number = second.number;
+        match store(second).await {
+            Ok(()) => Ok(Commit::Created(number)),
+            Err(err) if is_unique_violation(&err) => Ok(Commit::Conflict),
+            Err(err) => Err(err.into()),
         }
     }
-}
-
-/// Parses a `created=N` flash value into "Path vN created.".
-fn created_alert(value: Option<&String>) -> Option<Alert> {
-    value
-        .and_then(|v| v.parse::<u32>().ok())
-        .map(|n| Alert::success(format!("Path v{n} created.")))
 }

@@ -11,9 +11,15 @@
 //!
 //! The adapters build on the core:
 //!
-//! - [`db`]: SQLite storage for profiles and append-only path versions.
-//! - [`web`]: the axum routes and askama pages.
+//! - `db` (server only): SQLite storage for profiles and append-only path versions.
+//! - [`web`]: Leptos pages and server functions; [`app`] is the router and app shell, and
+//!   [`ui`] holds the hand-ported shadcn components.
+//!
+//! The crate builds twice: with the `ssr` feature as the axum server, and with the `hydrate`
+//! feature as the WASM bundle that hydrates the server-rendered pages.
 
+pub mod app;
+#[cfg(feature = "ssr")]
 pub mod db;
 pub mod gap;
 pub mod graph;
@@ -21,7 +27,16 @@ pub mod path;
 pub mod profile;
 pub mod progress;
 pub mod transfer;
+pub mod ui;
 pub mod web;
 
 pub use gap::PlanError;
 pub use graph::GraphError;
+
+/// The WASM entry point: hydrates the server-rendered page.
+#[cfg(feature = "hydrate")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn hydrate() {
+    console_error_panic_hook::set_once();
+    leptos::mount::hydrate_body(app::App);
+}

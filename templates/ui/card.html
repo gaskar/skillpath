@@ -1,8 +1,0 @@
-{#- shadcn Card. The content is the caller body. -#}
-{% macro card(extra = "") -%}
-<section class="rounded-xl border bg-card text-card-foreground shadow-sm {{ extra }}">{{ caller() }}</section>
-{%- endmacro %}
-
-{% macro header(title, description = "") -%}
-<div><h2 class="text-base font-semibold">{{ title }}</h2>{% if !description.is_empty() %}<p class="text-sm text-muted-foreground">{{ description }}</p>{% endif %}</div>
-{%- endmacro %}

@@ -1,28 +1,32 @@
 //! The skillpath server: loads the skill graph, opens the SQLite database and serves the
-//! web UI on port 3000.
+//! Leptos app on port 3000. Built by `cargo leptos` with the `ssr` feature.
 
-use std::process::ExitCode;
-use std::sync::Arc;
-
-use skillpath::db::Db;
-use skillpath::graph::SkillGraph;
-use skillpath::web::{AppState, router};
-
+#[cfg(feature = "ssr")]
 const DATABASE_URL: &str = "sqlite://skillpath.db?mode=rwc";
-const ADDRESS: &str = "0.0.0.0:3000";
 
+#[cfg(feature = "ssr")]
 #[tokio::main]
-async fn main() -> ExitCode {
+async fn main() -> std::process::ExitCode {
     match run().await {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(()) => std::process::ExitCode::SUCCESS,
         Err(err) => {
             eprintln!("skillpath: {err}");
-            ExitCode::FAILURE
+            std::process::ExitCode::FAILURE
         }
     }
 }
 
+#[cfg(feature = "ssr")]
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
+    use std::sync::Arc;
+
+    use skillpath::db::Db;
+    use skillpath::graph::SkillGraph;
+    use skillpath::web::{AppState, router};
+
+    let conf = leptos::config::get_configuration(Some("Cargo.toml"))?;
+    let options = conf.leptos_options;
+    let address = options.site_addr;
     let graph = SkillGraph::load("skills.json")?;
     let db = Db::open(DATABASE_URL, &graph).await?;
     // INV-3: the key is only checked for presence. Its value is never kept.
@@ -35,13 +39,14 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             "skillpath: offline mode"
         }
     );
-    let state = AppState {
-        db,
-        graph: Arc::new(graph),
-        agent_on,
-    };
-    let listener = tokio::net::TcpListener::bind(ADDRESS).await?;
-    println!("Listening on http://localhost:3000");
+    let state = AppState::new(db, Arc::new(graph), agent_on, options);
+    let listener = tokio::net::TcpListener::bind(address).await?;
+    println!("Listening on http://localhost:{}", address.port());
     axum::serve(listener, router(state)).await?;
     Ok(())
+}
+
+#[cfg(not(feature = "ssr"))]
+fn main() {
+    // The WASM bundle has no binary entry point; see `hydrate` in the library.
 }

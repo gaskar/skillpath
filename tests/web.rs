@@ -1,20 +1,38 @@
-//! Integration tests for the web adapter: `router()` driven with `oneshot` on a tempfile
-//! SQLite database. One test per row of the story 2 I/O matrix, plus INV-3 and INV-5.
+//! Integration tests for the web adapter: the Leptos router driven with `oneshot` on a
+//! tempfile SQLite database. Every action posts to its server function as a plain form
+//! (`Accept: text/html`, as a browser with JavaScript off sends it) and must answer with a
+//! redirect to a page that shows the change (INV-5).
 
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use axum::Router;
 use axum::body::Body;
 use axum::http::{HeaderMap, Request, StatusCode, header};
 use http_body_util::BodyExt;
+use leptos::config::LeptosOptions;
 use skillpath::db::Db;
 use skillpath::gap::{Gap, head_start};
 use skillpath::graph::{SkillGraph, SkillId};
+use skillpath::path::PathEdit;
 use skillpath::profile::Goal;
-use skillpath::web::{AppState, router};
+use skillpath::web::{AppError, AppState, Commit, commit_version, router};
 use tempfile::TempDir;
+use tokio::runtime::Runtime;
 use tower::ServiceExt;
+
+/// One multi-threaded runtime for every test, as the server runs on one runtime.
+static RUNTIME: LazyLock<Runtime> = LazyLock::new(|| {
+    tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(4)
+        .enable_all()
+        .build()
+        .expect("runtime")
+});
+
+fn run(test: impl Future<Output = ()> + Send + 'static) {
+    RUNTIME.block_on(RUNTIME.spawn(test)).expect("test task");
+}
 
 struct App {
     router: Router,
@@ -28,14 +46,14 @@ fn graph() -> Arc<SkillGraph> {
     Arc::new(SkillGraph::load("skills.json").expect("skills.json loads"))
 }
 
+fn options() -> LeptosOptions {
+    LeptosOptions::builder().output_name("skillpath").build()
+}
+
 async fn open_at(path: &Path, graph: Arc<SkillGraph>, agent_on: bool) -> (Router, Db) {
     let url = format!("sqlite://{}?mode=rwc", path.display());
     let db = Db::open(&url, &graph).await.expect("db opens");
-    let state = AppState {
-        db: db.clone(),
-        graph,
-        agent_on,
-    };
+    let state = AppState::new(db.clone(), graph, agent_on, options());
     (router(state), db)
 }
 
@@ -74,11 +92,20 @@ impl Reply {
             .map(|v| v.split(';').next().unwrap_or("").to_string())
     }
 
-    /// The body with tags removed and whitespace collapsed.
+    /// The body without scripts and tags, whitespace collapsed.
     fn text(&self) -> String {
+        let mut body = self.body.as_str();
+        let mut visible = String::new();
+        while let Some(start) = body.find("<script") {
+            visible.push_str(&body[..start]);
+            body = body[start..]
+                .find("</script>")
+                .map_or("", |end| &body[start + end + 9..]);
+        }
+        visible.push_str(body);
         let mut out = String::new();
         let mut in_tag = false;
-        for c in self.body.chars() {
+        for c in visible.chars() {
             match c {
                 '<' => {
                     in_tag = true;
@@ -92,9 +119,22 @@ impl Reply {
         out.split_whitespace().collect::<Vec<_>>().join(" ")
     }
 
-    /// Asserts a POST answered `303 See Other` with a `Location` (INV-5).
-    fn assert_see_other(&self, location: &str) {
-        assert_eq!(self.status, StatusCode::SEE_OTHER, "{}", self.body);
+    /// The opening tag that contains `needle`.
+    fn tag_with(&self, needle: &str) -> &str {
+        let at = self.body.find(needle).unwrap_or_else(|| panic!("{needle}"));
+        let start = self.body[..at].rfind('<').unwrap_or(0);
+        let end = at + self.body[at..].find('>').unwrap_or(0);
+        &self.body[start..=end]
+    }
+
+    /// Asserts a plain form post answered with a redirect to `location` (INV-5).
+    fn assert_redirect(&self, location: &str) {
+        assert!(
+            self.status == StatusCode::FOUND || self.status == StatusCode::SEE_OTHER,
+            "{} {}",
+            self.status,
+            self.body
+        );
         assert_eq!(self.location(), location);
     }
 }
@@ -121,7 +161,7 @@ async fn send(router: &Router, request: Request<Body>) -> Reply {
 }
 
 async fn get(router: &Router, uri: &str, cookie: Option<&str>) -> Reply {
-    let mut request = Request::get(uri);
+    let mut request = Request::get(uri).header(header::ACCEPT, "text/html");
     if let Some(cookie) = cookie {
         request = request.header(header::COOKIE, cookie);
     }
@@ -148,14 +188,16 @@ fn percent(text: &str) -> String {
         .collect()
 }
 
+/// A plain form post, as a browser with JavaScript off sends it.
 async fn post(
     router: &Router,
     uri: &str,
     fields: &[(&str, String)],
     cookie: Option<&str>,
 ) -> Reply {
-    let mut request =
-        Request::post(uri).header(header::CONTENT_TYPE, "application/x-www-form-urlencoded");
+    let mut request = Request::post(uri)
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .header(header::ACCEPT, "text/html");
     if let Some(cookie) = cookie {
         request = request.header(header::COOKIE, cookie);
     }
@@ -165,6 +207,28 @@ async fn post(
     )
     .await
 }
+
+/// Posts a profile form: every field is sent as `form[<field>]`, as the page names them.
+async fn post_form(
+    router: &Router,
+    uri: &str,
+    fields: &[(&str, String)],
+    cookie: Option<&str>,
+) -> Reply {
+    let named: Vec<(String, String)> = fields
+        .iter()
+        .map(|(k, v)| (format!("form[{k}]"), v.clone()))
+        .collect();
+    let borrowed: Vec<(&str, String)> =
+        named.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
+    post(router, uri, &borrowed, cookie).await
+}
+
+const SAVE: &str = "/api/save_profile";
+const CREATE: &str = "/api/create_profile";
+const SELECT: &str = "/api/select_profile";
+const ADD_GAP: &str = "/api/add_gap";
+const REMOVE_GAP: &str = "/api/remove_gap";
 
 /// Sam's profile form as the page renders it, with the goal fields replaced.
 fn sam_form(goal: &[(&'static str, &str)]) -> Vec<(&'static str, String)> {
@@ -219,520 +283,780 @@ async fn versions(app: &App, id: i64) -> usize {
     history.len()
 }
 
-// REQ-19: with no key and an empty DB, every page is 200 and shows "Offline mode".
-#[tokio::test]
-async fn offline_start_serves_every_page() {
-    let app = app().await;
-    for uri in ["/profile", "/gaps", "/profile/new"] {
-        let reply = get(&app.router, uri, None).await;
-        assert_eq!(reply.status, StatusCode::OK, "{uri}");
-        assert!(reply.body.contains("Offline mode"), "{uri}");
-        assert!(!reply.body.contains("Agent on"), "{uri}");
-    }
-    get(&app.router, "/", None)
-        .await
-        .assert_see_other("/profile");
-    let htmx = get(&app.router, "/static/vendor/htmx.min.js", None).await;
-    assert_eq!(htmx.status, StatusCode::OK);
+/// Follows a redirect and returns the page it names.
+async fn follow(app: &App, reply: &Reply, cookie: Option<&str>) -> Reply {
+    get(&app.router, reply.location(), cookie).await
 }
 
-// INV-5: htmx is loaded with `defer`; the pages are plain forms.
-#[tokio::test]
-async fn htmx_is_deferred_and_forms_post() {
-    let app = app().await;
-    let page = get(&app.router, "/profile", None).await;
-    assert!(
-        page.body
-            .contains(r#"<script src="/static/vendor/htmx.min.js" defer></script>"#)
-    );
-    assert!(
-        page.body
-            .contains(r#"<form method="post" action="/profile""#)
-    );
-    let gaps = get(&app.router, "/gaps", None).await;
-    assert!(
-        gaps.body
-            .contains(r#"<form method="post" action="/gaps/remove""#)
-    );
-    assert!(
-        gaps.body
-            .contains(r#"<form method="post" action="/gaps/add""#)
-    );
+// REQ-19 and the D1 shell: with no key and an empty DB, every page is 200, renders inside
+// the app shell and shows "Offline mode".
+#[test]
+fn offline_start_serves_every_page_in_the_shell() {
+    run(async {
+        let app = app().await;
+        for uri in ["/profile", "/gaps", "/profile/new"] {
+            let reply = get(&app.router, uri, None).await;
+            assert_eq!(reply.status, StatusCode::OK, "{uri}");
+            assert!(reply.body.contains("Offline mode"), "{uri}");
+            assert!(!reply.body.contains("Agent on"), "{uri}");
+            assert!(
+                reply.body.contains(r#"action="/api/select_profile""#),
+                "{uri}"
+            );
+            let nav = &reply.body[reply.body.find(r#"aria-label="Main""#).expect("main nav")..];
+            let nav = &nav[..nav.find("</nav>").expect("nav ends")];
+            assert!(
+                nav.contains(r#"href="/profile""#) && nav.contains(r#"href="/gaps""#),
+                "{uri}"
+            );
+            assert!(reply.body.contains(r#"data-slot="status-chips""#), "{uri}");
+            assert!(reply.body.contains("/pkg/skillpath.css"), "{uri}");
+        }
+        let current = get(&app.router, "/gaps", None).await;
+        assert!(
+            current
+                .body
+                .contains(r#"<a href="/gaps" aria-current="page""#)
+        );
+        assert!(
+            !current
+                .body
+                .contains(r#"<a href="/profile" aria-current="page""#)
+        );
+        let root = get(&app.router, "/", None).await;
+        assert_eq!(root.status, StatusCode::SEE_OTHER);
+        assert_eq!(root.location(), "/profile");
+    });
+}
+
+// INV-5: every page form posts to its server function, and every post answers with a
+// redirect to a page.
+#[test]
+fn every_post_answers_with_a_redirect() {
+    run(async {
+        let app = app().await;
+        let profile = get(&app.router, "/profile", None).await;
+        assert!(
+            profile
+                .body
+                .contains(r#"<form action="/api/save_profile" method="post""#)
+        );
+        let new = get(&app.router, "/profile/new", None).await;
+        assert!(
+            new.body
+                .contains(r#"<form action="/api/create_profile" method="post""#)
+        );
+        let gaps = get(&app.router, "/gaps", None).await;
+        assert!(
+            gaps.body
+                .contains(r#"<form action="/api/remove_gap" method="post""#)
+        );
+        assert!(
+            gaps.body
+                .contains(r#"<form action="/api/add_gap" method="post""#)
+        );
+
+        let save = post_form(&app.router, SAVE, &sam_form(&stack("5000")), None).await;
+        save.assert_redirect("/profile?saved=1");
+        let create = post_form(
+            &app.router,
+            CREATE,
+            &[
+                ("name", "Alex".into()),
+                ("goal_kind", "stack".into()),
+                ("goal_skill", "5000".into()),
+            ],
+            None,
+        )
+        .await;
+        create.assert_redirect("/profile?new=1");
+        let select = post(&app.router, SELECT, &[("profile", "1".into())], None).await;
+        select.assert_redirect("/profile");
+        let remove = post(
+            &app.router,
+            REMOVE_GAP,
+            &[("gap", "concept:ownership".into())],
+            None,
+        )
+        .await;
+        remove.assert_redirect("/gaps?created=2");
+        let add = post(
+            &app.router,
+            ADD_GAP,
+            &[("gap", "concept:ownership".into())],
+            None,
+        )
+        .await;
+        add.assert_redirect("/gaps?created=3");
+        for reply in [save, create, select, remove, add] {
+            assert_eq!(follow(&app, &reply, None).await.status, StatusCode::OK);
+        }
+    });
 }
 
 // REQ-01: seeding an empty DB gives Sam (demo) with path v1, and runs only once.
-#[tokio::test]
-async fn seed_creates_sam_once() {
-    let app = app().await;
-    let profiles = app.db.list_profiles().await.expect("list");
-    assert_eq!(profiles.len(), 1);
-    assert_eq!(profiles[0].name, "Sam (demo)");
-    let (profile, history) = app
-        .db
-        .load_profile(&app.graph, profiles[0].id)
-        .await
-        .expect("load")
-        .expect("exists");
-    let claims: Vec<(SkillId, u8)> = profile
-        .skills
-        .iter()
-        .map(|c| (c.skill, c.level.get()))
-        .collect();
-    assert_eq!(
-        claims,
-        vec![
-            (SkillId::TYPESCRIPT, 4),
-            (SkillId::JAVASCRIPT, 4),
-            (SkillId::REACT_JS, 3),
-            (SkillId::NODE_JS, 3)
-        ]
-    );
-    assert_eq!(profile.goal, Goal::Stack(SkillId::RUST));
-    assert_eq!(history.len(), 1);
-    assert_eq!(history.current().number, 1);
+#[test]
+fn seed_creates_sam_once() {
+    run(async {
+        let app = app().await;
+        let profiles = app.db.list_profiles().await.expect("list");
+        assert_eq!(profiles.len(), 1);
+        assert_eq!(profiles[0].name, "Sam (demo)");
+        let (profile, history) = app
+            .db
+            .load_profile(&app.graph, profiles[0].id)
+            .await
+            .expect("load")
+            .expect("exists");
+        let claims: Vec<(SkillId, u8)> = profile
+            .skills
+            .iter()
+            .map(|c| (c.skill, c.level.get()))
+            .collect();
+        assert_eq!(
+            claims,
+            vec![
+                (SkillId::TYPESCRIPT, 4),
+                (SkillId::JAVASCRIPT, 4),
+                (SkillId::REACT_JS, 3),
+                (SkillId::NODE_JS, 3)
+            ]
+        );
+        assert_eq!(profile.goal, Goal::Stack(SkillId::RUST));
+        assert_eq!(history.len(), 1);
+        assert_eq!(history.current().number, 1);
 
-    let (_, db) = open_at(&app.path, app.graph.clone(), false).await;
-    assert_eq!(db.list_profiles().await.expect("list").len(), 1);
+        let page = get(&app.router, "/profile", None).await;
+        assert!(page.body.contains(r#"value="Sam (demo)""#));
+        assert!(page.text().contains("Goal: Stack: Rust"));
+
+        let (_, db) = open_at(&app.path, app.graph.clone(), false).await;
+        assert_eq!(db.list_profiles().await.expect("list").len(), 1);
+    });
 }
 
 // REQ-02: creating a profile stores it with path v1 and selects it.
-#[tokio::test]
-async fn create_profile_selects_it() {
-    let app = app().await;
-    let fields = vec![
-        ("name", "Alex".to_string()),
-        ("goal_kind", "stack".into()),
-        ("goal_skill", "52".into()),
-        ("new_skill", "26".into()),
-        ("new_level", "5".into()),
-        ("new_years", "6".into()),
-        ("new_note", "Daily at work".into()),
-    ];
-    let reply = post(&app.router, "/profiles", &fields, None).await;
-    reply.assert_see_other("/profile?new=1");
-    let cookie = reply.set_cookie().expect("profile cookie");
-    assert!(cookie.starts_with("profile="), "{cookie}");
+#[test]
+fn create_profile_selects_it() {
+    run(async {
+        let app = app().await;
+        let fields = vec![
+            ("name", "Alex".to_string()),
+            ("goal_kind", "stack".into()),
+            ("goal_skill", "52".into()),
+            ("new_skill", "26".into()),
+            ("new_level", "5".into()),
+            ("new_years", "6".into()),
+            ("new_note", "Daily at work".into()),
+        ];
+        let reply = post_form(&app.router, CREATE, &fields, None).await;
+        reply.assert_redirect("/profile?new=1");
+        let cookie = reply.set_cookie().expect("profile cookie");
+        assert!(cookie.starts_with("profile="), "{cookie}");
 
-    let profiles = app.db.list_profiles().await.expect("list");
-    assert_eq!(profiles.len(), 2);
-    let alex = &profiles[1];
-    assert_eq!(alex.name, "Alex");
-    assert_eq!(cookie, format!("profile={}", alex.id));
-    assert_eq!(versions(&app, alex.id).await, 1);
+        let profiles = app.db.list_profiles().await.expect("list");
+        assert_eq!(profiles.len(), 2);
+        let alex = &profiles[1];
+        assert_eq!(alex.name, "Alex");
+        assert_eq!(cookie, format!("profile={}", alex.id));
+        assert_eq!(versions(&app, alex.id).await, 1);
 
-    let page = get(&app.router, "/profile?new=1", Some(&cookie)).await;
-    assert_eq!(page.status, StatusCode::OK);
-    assert!(page.body.contains(r#"value="Alex""#));
-    assert!(page.body.contains("Daily at work"));
-    assert!(page.text().contains("Profile created with path v1."));
+        let page = follow(&app, &reply, Some(&cookie)).await;
+        assert_eq!(page.status, StatusCode::OK);
+        assert!(page.body.contains(r#"value="Alex""#));
+        assert!(page.body.contains("Daily at work"));
+        assert!(page.text().contains("Profile created with path v1."));
 
-    let bad = post(&app.router, "/profiles", &[("name", String::new())], None).await;
-    assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert!(bad.body.contains("Enter a name."));
-    assert_eq!(app.db.list_profiles().await.expect("list").len(), 2);
+        let bad = post_form(&app.router, CREATE, &[("name", String::new())], None).await;
+        assert!(
+            bad.location().starts_with("/profile/new?invalid="),
+            "{}",
+            bad.location()
+        );
+        assert!(bad.set_cookie().is_none());
+        let page = follow(&app, &bad, None).await;
+        assert_eq!(page.status, StatusCode::OK);
+        assert!(page.text().contains("Enter a name."));
+        assert!(page.text().contains("Some fields need a fix."));
+        assert_eq!(app.db.list_profiles().await.expect("list").len(), 2);
+    });
 }
 
 // REQ-02: the switcher lists both profiles and sets the cookie; a bad cookie falls back.
-#[tokio::test]
-async fn switcher_selects_profiles() {
-    let app = app().await;
-    let fields = vec![
-        ("name", "Alex".to_string()),
-        ("goal_kind", "role".into()),
-        ("goal_text", "Backend developer".into()),
-    ];
-    post(&app.router, "/profiles", &fields, None).await;
-    let profiles = app.db.list_profiles().await.expect("list");
-    let (sam, alex) = (profiles[0].id, profiles[1].id);
+#[test]
+fn switcher_selects_profiles() {
+    run(async {
+        let app = app().await;
+        let fields = vec![
+            ("name", "Alex".to_string()),
+            ("goal_kind", "role".into()),
+            ("goal_text", "Backend developer".into()),
+        ];
+        post_form(&app.router, CREATE, &fields, None).await;
+        let profiles = app.db.list_profiles().await.expect("list");
+        let (sam, alex) = (profiles[0].id, profiles[1].id);
 
-    let page = get(&app.router, "/profile", None).await;
-    assert!(page.body.contains(&format!(
-        r#"<option value="{sam}" selected>Sam (demo)</option>"#
-    )));
-    assert!(
-        page.body
-            .contains(&format!(r#"<option value="{alex}">Alex</option>"#))
-    );
+        let page = get(&app.router, "/profile", None).await;
+        assert!(page.body.contains(&format!(
+            r#"<option value="{sam}" selected>Sam (demo)</option>"#
+        )));
+        assert!(
+            page.body
+                .contains(&format!(r#"<option value="{alex}">Alex</option>"#))
+        );
 
-    let reply = post(
-        &app.router,
-        "/profile/select",
-        &[("profile", alex.to_string()), ("next", "/gaps".into())],
-        None,
-    )
-    .await;
-    reply.assert_see_other("/gaps");
-    let cookie = reply.set_cookie().expect("cookie");
-    assert_eq!(cookie, format!("profile={alex}"));
-    let page = get(&app.router, "/profile", Some(&cookie)).await;
-    assert!(page.body.contains(r#"value="Alex""#));
+        let reply = post(
+            &app.router,
+            SELECT,
+            &[("profile", alex.to_string()), ("next", "/gaps".into())],
+            None,
+        )
+        .await;
+        reply.assert_redirect("/gaps");
+        let cookie = reply.set_cookie().expect("cookie");
+        assert_eq!(cookie, format!("profile={alex}"));
+        let page = get(&app.router, "/profile", Some(&cookie)).await;
+        assert!(page.body.contains(r#"value="Alex""#));
 
-    for cookie in ["profile=999", "profile=abc"] {
-        let page = get(&app.router, "/profile", Some(cookie)).await;
-        assert_eq!(page.status, StatusCode::OK);
-        assert!(page.body.contains(r#"value="Sam (demo)""#), "{cookie}");
-    }
+        for cookie in ["profile=999", "profile=abc"] {
+            let page = get(&app.router, "/profile", Some(cookie)).await;
+            assert_eq!(page.status, StatusCode::OK);
+            assert!(page.body.contains(r#"value="Sam (demo)""#), "{cookie}");
+        }
 
-    let unknown = post(
-        &app.router,
-        "/profile/select",
-        &[("profile", "999".into())],
-        None,
-    )
-    .await;
-    unknown.assert_see_other("/profile");
-    assert!(unknown.set_cookie().is_none());
+        let unknown = post(&app.router, SELECT, &[("profile", "999".into())], None).await;
+        unknown.assert_redirect("/profile");
+        assert!(unknown.set_cookie().is_none());
+    });
 }
 
 // REQ-02: reopening the same DB file gives the same profiles, goals and path versions.
-#[tokio::test]
-async fn restart_keeps_everything() {
-    let app = app().await;
-    let fields = vec![
-        ("name", "Alex".to_string()),
-        ("goal_kind", "project".into()),
-        ("goal_text", "axum API".into()),
-        ("new_skill", "52".into()),
-        ("new_level", "2".into()),
-        ("new_years", "1".into()),
-    ];
-    post(&app.router, "/profiles", &fields, None).await;
-    post(
-        &app.router,
-        "/gaps/remove",
-        &[("gap", "concept:ownership".into())],
-        None,
-    )
-    .await;
+#[test]
+fn restart_keeps_everything() {
+    run(async {
+        let app = app().await;
+        let fields = vec![
+            ("name", "Alex".to_string()),
+            ("goal_kind", "project".into()),
+            ("goal_text", "axum API".into()),
+            ("new_skill", "52".into()),
+            ("new_level", "2".into()),
+            ("new_years", "1".into()),
+        ];
+        post_form(&app.router, CREATE, &fields, None).await;
+        post(
+            &app.router,
+            REMOVE_GAP,
+            &[("gap", "concept:ownership".into())],
+            None,
+        )
+        .await;
 
-    let before_list = app.db.list_profiles().await.expect("list");
-    let mut before = Vec::new();
-    for p in &before_list {
-        before.push(app.db.load_profile(&app.graph, p.id).await.expect("load"));
-    }
-    let (router, db) = open_at(&app.path, app.graph.clone(), false).await;
-    let after_list = db.list_profiles().await.expect("list");
-    assert_eq!(before_list, after_list);
-    for (p, expected) in after_list.iter().zip(before) {
-        let loaded = db.load_profile(&app.graph, p.id).await.expect("load");
-        assert_eq!(loaded, expected);
-    }
-    assert_eq!(versions(&app, after_list[0].id).await, 2);
-    assert_eq!(get(&router, "/gaps", None).await.status, StatusCode::OK);
+        let before_list = app.db.list_profiles().await.expect("list");
+        let mut before = Vec::new();
+        for p in &before_list {
+            before.push(app.db.load_profile(&app.graph, p.id).await.expect("load"));
+        }
+        let (router, db) = open_at(&app.path, app.graph.clone(), false).await;
+        let after_list = db.list_profiles().await.expect("list");
+        assert_eq!(before_list, after_list);
+        for (p, expected) in after_list.iter().zip(before) {
+            let loaded = db.load_profile(&app.graph, p.id).await.expect("load");
+            assert_eq!(loaded, expected);
+        }
+        assert_eq!(versions(&app, after_list[0].id).await, 2);
+        let page = get(&router, "/gaps", None).await;
+        assert_eq!(page.status, StatusCode::OK);
+        assert!(page.text().contains("Path v2"));
+    });
 }
 
 /// Goal form fields, the stored goal, and markup the reloaded page must contain.
 type GoalCase = (&'static [(&'static str, &'static str)], Goal, &'static str);
 
-// REQ-03: Role, Project and Stack goals are saved and shown after reload.
-#[tokio::test]
-async fn goal_kinds_round_trip() {
-    let app = app().await;
-    let id = app.db.list_profiles().await.expect("list")[0].id;
-    let cases: [GoalCase; 3] = [
-        (
-            &[("goal_kind", "role"), ("goal_text", "Backend developer")],
-            Goal::Role("Backend developer".into()),
-            r#"value="Backend developer""#,
-        ),
-        (
-            &[("goal_kind", "project"), ("goal_text", "axum API")],
-            Goal::Project("axum API".into()),
-            r#"value="axum API""#,
-        ),
-        (
-            &[("goal_kind", "stack"), ("goal_skill", "5000")],
-            Goal::Stack(SkillId::RUST),
-            r#"<option value="5000" selected>Rust</option>"#,
-        ),
-    ];
-    for (goal_fields, goal, shown) in cases {
-        let reply = post(&app.router, "/profile", &sam_form(goal_fields), None).await;
-        assert_eq!(reply.status, StatusCode::SEE_OTHER, "{}", reply.body);
-        let profiles = app.db.list_profiles().await.expect("list");
-        assert_eq!(profiles[0].goal, goal);
-        let page = get(&app.router, "/profile", None).await;
-        assert!(page.body.contains(shown), "{shown}");
-        let kind = goal_fields[0].1;
-        assert!(
-            page.body.contains(&format!(
-                r#"id="goal-kind-{kind}" name="goal_kind" value="{kind}" checked"#
-            )),
-            "{kind}"
-        );
-    }
-    assert_eq!(versions(&app, id).await, 4);
+// REQ-03: Role, Project and Stack goals are saved and shown after reload; every kind's
+// field is in the page, so no CSS `:has()` is needed to enter one.
+#[test]
+fn goal_kinds_round_trip() {
+    run(async {
+        let app = app().await;
+        let id = app.db.list_profiles().await.expect("list")[0].id;
+        let cases: [GoalCase; 3] = [
+            (
+                &[("goal_kind", "role"), ("goal_text", "Backend developer")],
+                Goal::Role("Backend developer".into()),
+                r#"value="Backend developer""#,
+            ),
+            (
+                &[("goal_kind", "project"), ("goal_text", "axum API")],
+                Goal::Project("axum API".into()),
+                r#"value="axum API""#,
+            ),
+            (
+                &[("goal_kind", "stack"), ("goal_skill", "5000")],
+                Goal::Stack(SkillId::RUST),
+                r#"<option value="5000" selected>Rust</option>"#,
+            ),
+        ];
+        for (goal_fields, goal, shown) in cases {
+            let reply = post_form(&app.router, SAVE, &sam_form(goal_fields), None).await;
+            assert!(
+                reply.location().starts_with("/profile?saved=1"),
+                "{}",
+                reply.body
+            );
+            let profiles = app.db.list_profiles().await.expect("list");
+            assert_eq!(profiles[0].goal, goal);
+            let page = follow(&app, &reply, None).await;
+            assert!(page.body.contains(shown), "{shown}");
+            let kind = goal_fields[0].1;
+            let radio = page.tag_with(&format!(r#"id="goal-kind-{kind}""#));
+            assert!(radio.contains(r#"name="form[goal_kind]""#), "{radio}");
+            assert!(radio.contains(" checked"), "{radio}");
+            assert!(!radio.contains("sr-only"), "the radio is visible: {radio}");
+            assert!(
+                page.body
+                    .contains(r#"id="goal_text" name="form[goal_text]""#)
+            );
+            assert!(
+                page.body
+                    .contains(r#"id="goal_skill" name="form[goal_skill]""#)
+            );
+        }
+        assert_eq!(versions(&app, id).await, 4);
 
-    for kind in ["role", "project"] {
-        let reply = post(
-            &app.router,
-            "/profile",
-            &sam_form(&[("goal_kind", kind), ("goal_text", "  ")]),
-            None,
-        )
-        .await;
-        assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
-        assert!(reply.body.contains("Enter a goal."));
-    }
+        for kind in ["role", "project"] {
+            let reply = post_form(
+                &app.router,
+                SAVE,
+                &sam_form(&[("goal_kind", kind), ("goal_text", "  ")]),
+                None,
+            )
+            .await;
+            assert!(reply.location().starts_with("/profile?invalid="));
+            let page = follow(&app, &reply, None).await;
+            assert!(page.text().contains("Enter a goal."));
+        }
+        assert_eq!(versions(&app, id).await, 4);
+    });
 }
 
-// REQ-04: bad years re-render with 422, the message under the field, and values kept.
-#[tokio::test]
-async fn bad_years_rerender_with_values_kept() {
-    let app = app().await;
-    let mut fields = sam_form(&stack("5000"));
-    set(&mut fields, "s3_years", "99");
-    set(&mut fields, "s3_note", "Express APIs & <script>");
-    set(&mut fields, "s0_years", "6");
-    let reply = post(&app.router, "/profile", &fields, None).await;
-    assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert!(
-        reply.body.contains(
-            r#"id="s3_years" name="s3_years" value="99" aria-label="Years with Node.js""#
-        )
-    );
-    assert!(
-        reply
-            .body
-            .contains(r#"aria-invalid="true" aria-describedby="s3_years-error""#)
-    );
-    assert!(reply.body.contains(
-        r#"<p id="s3_years-error" class="mt-1 text-xs text-destructive">Years must be 0 to 50.</p>"#
-    ));
-    assert!(reply.body.contains(r#"value="6""#));
-    assert!(reply.body.contains("Express APIs &#38; &#60;script&#62;"));
-    assert!(!reply.body.contains("<script>"));
+// REQ-04: bad years redirect to the form with the message under the field and values kept.
+#[test]
+fn bad_years_rerender_with_values_kept() {
+    run(async {
+        let app = app().await;
+        let mut fields = sam_form(&stack("5000"));
+        set(&mut fields, "s3_years", "99");
+        set(&mut fields, "s3_note", "Express APIs & <script>");
+        set(&mut fields, "s0_years", "6");
+        let reply = post_form(&app.router, SAVE, &fields, None).await;
+        assert!(
+            reply.location().starts_with("/profile?invalid="),
+            "{}",
+            reply.location()
+        );
+        let page = follow(&app, &reply, None).await;
+        assert_eq!(page.status, StatusCode::OK);
+        let years = page.tag_with(r#"id="s3_years""#);
+        assert!(years.contains(r#"value="99""#), "{years}");
+        assert!(
+            years.contains(r#"aria-label="Years with Node.js""#),
+            "{years}"
+        );
+        assert!(years.contains(r#"aria-invalid="true""#), "{years}");
+        assert!(
+            years.contains(r#"aria-describedby="s3_years-error""#),
+            "{years}"
+        );
+        assert!(page.body.contains(
+            r#"<p id="s3_years-error" class="mt-1 text-xs text-destructive">Years must be 0 to 50."#
+        ));
+        assert!(page.tag_with(r#"id="s0_years""#).contains(r#"value="6""#));
+        assert!(page.body.contains("Express APIs &amp; &lt;script&gt;"));
+        assert!(!page.body.contains("APIs & <script>"));
+        assert!(page.text().contains("Some fields need a fix."));
 
-    let (profile, _) = app
-        .db
-        .load_profile(&app.graph, 1)
-        .await
-        .expect("load")
-        .expect("exists");
-    assert_eq!(profile.skills[3].years, 0, "nothing saved on a 422");
+        let (profile, _) = app
+            .db
+            .load_profile(&app.graph, 1)
+            .await
+            .expect("load")
+            .expect("exists");
+        assert_eq!(
+            profile.skills[3].years, 0,
+            "nothing saved on a rejected form"
+        );
+
+        let stale = get(&app.router, "/profile?invalid=12345", None).await;
+        assert_eq!(stale.status, StatusCode::OK);
+        assert!(stale.body.contains(r#"value="Sam (demo)""#));
+    });
 }
 
 // REQ-04: missing level, unknown skill, duplicate skill and empty name are field errors.
-#[tokio::test]
-async fn other_field_errors() {
-    let app = app().await;
-    let cases: [(&str, &str, &str); 5] = [
-        ("s1_level", "", "Choose a level from 1 to 5."),
-        (
-            "new_skill",
-            "424242",
-            "Choose a skill from the skill graph.",
-        ),
-        ("new_skill", "26", "This skill is already on your profile."),
-        ("name", " ", "Enter a name."),
-        (
-            "s0_note",
-            &"x".repeat(201),
-            "Keep the note to 200 characters or fewer.",
-        ),
-    ];
-    for (key, value, message) in cases {
-        let mut fields = sam_form(&stack("5000"));
-        set(&mut fields, key, value);
-        let reply = post(&app.router, "/profile", &fields, None).await;
-        assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY, "{key}");
-        assert!(reply.body.contains(message), "{key}: {message}");
-        assert!(reply.body.contains(r#"aria-invalid="true""#), "{key}");
-    }
+#[test]
+fn other_field_errors() {
+    run(async {
+        let app = app().await;
+        let cases: [(&str, &str, &str); 5] = [
+            ("s1_level", "", "Choose a level from 1 to 5."),
+            (
+                "new_skill",
+                "424242",
+                "Choose a skill from the skill graph.",
+            ),
+            ("new_skill", "26", "This skill is already on your profile."),
+            ("name", " ", "Enter a name."),
+            (
+                "s0_note",
+                &"x".repeat(201),
+                "Keep the note to 200 characters or fewer.",
+            ),
+        ];
+        for (key, value, message) in cases {
+            let mut fields = sam_form(&stack("5000"));
+            set(&mut fields, key, value);
+            let reply = post_form(&app.router, SAVE, &fields, None).await;
+            assert!(reply.location().starts_with("/profile?invalid="), "{key}");
+            let page = follow(&app, &reply, None).await;
+            assert!(page.text().contains(message), "{key}: {message}");
+            assert!(page.body.contains(r#"aria-invalid="true""#), "{key}");
+        }
+    });
 }
 
 // REQ-02: saving with the same goal stores the profile but appends no version.
-#[tokio::test]
-async fn unchanged_goal_appends_no_version() {
-    let app = app().await;
-    let mut fields = sam_form(&stack("5000"));
-    set(&mut fields, "s2_level", "5");
-    fields.push(("s1_remove", "1".into()));
-    set(&mut fields, "new_skill", "52");
-    set(&mut fields, "new_years", "2");
-    let reply = post(&app.router, "/profile", &fields, None).await;
-    reply.assert_see_other("/profile?saved=1");
-    assert_eq!(versions(&app, 1).await, 1);
-    let (profile, _) = app
-        .db
-        .load_profile(&app.graph, 1)
-        .await
-        .expect("load")
-        .expect("exists");
-    let claims: Vec<(SkillId, u8)> = profile
-        .skills
-        .iter()
-        .map(|c| (c.skill, c.level.get()))
-        .collect();
-    assert_eq!(
-        claims,
-        vec![
-            (SkillId::TYPESCRIPT, 4),
-            (SkillId::REACT_JS, 5),
-            (SkillId::NODE_JS, 3),
-            (SkillId::GOLANG, 3)
-        ]
-    );
-    let page = get(&app.router, "/profile?saved=1", None).await;
-    assert!(page.text().contains("Profile saved."));
+#[test]
+fn unchanged_goal_appends_no_version() {
+    run(async {
+        let app = app().await;
+        let mut fields = sam_form(&stack("5000"));
+        set(&mut fields, "s2_level", "5");
+        fields.push(("s1_remove", "1".into()));
+        set(&mut fields, "new_skill", "52");
+        set(&mut fields, "new_years", "2");
+        let reply = post_form(&app.router, SAVE, &fields, None).await;
+        reply.assert_redirect("/profile?saved=1");
+        assert_eq!(versions(&app, 1).await, 1);
+        let (profile, _) = app
+            .db
+            .load_profile(&app.graph, 1)
+            .await
+            .expect("load")
+            .expect("exists");
+        let claims: Vec<(SkillId, u8)> = profile
+            .skills
+            .iter()
+            .map(|c| (c.skill, c.level.get()))
+            .collect();
+        assert_eq!(
+            claims,
+            vec![
+                (SkillId::TYPESCRIPT, 4),
+                (SkillId::REACT_JS, 5),
+                (SkillId::NODE_JS, 3),
+                (SkillId::GOLANG, 3)
+            ]
+        );
+        let page = follow(&app, &reply, None).await;
+        assert!(page.text().contains("Profile saved."));
+    });
 }
 
 // REQ-02: changing the goal creates version n+1 through PathEdit::ChangeGoal.
-#[tokio::test]
-async fn goal_change_creates_a_version() {
-    let app = app().await;
-    let reply = post(&app.router, "/profile", &sam_form(&stack("52")), None).await;
-    reply.assert_see_other("/profile?saved=1&created=2");
-    let (profile, history) = app
-        .db
-        .load_profile(&app.graph, 1)
-        .await
-        .expect("load")
-        .expect("exists");
-    assert_eq!(profile.goal, Goal::Stack(SkillId::GOLANG));
-    assert_eq!(history.len(), 2);
-    assert_eq!(history.current().goal, Goal::Stack(SkillId::GOLANG));
-    assert_eq!(history.current().gaps, vec![Gap::Skill(SkillId::GOLANG)]);
-    assert_eq!(history.versions()[0].goal, Goal::Stack(SkillId::RUST));
-    let page = get(&app.router, "/profile?saved=1&created=2", None).await;
-    assert!(page.text().contains("Profile saved. Path v2 created."));
+#[test]
+fn goal_change_creates_a_version() {
+    run(async {
+        let app = app().await;
+        let reply = post_form(&app.router, SAVE, &sam_form(&stack("52")), None).await;
+        reply.assert_redirect("/profile?saved=1&created=2");
+        let (profile, history) = app
+            .db
+            .load_profile(&app.graph, 1)
+            .await
+            .expect("load")
+            .expect("exists");
+        assert_eq!(profile.goal, Goal::Stack(SkillId::GOLANG));
+        assert_eq!(history.len(), 2);
+        assert_eq!(history.current().goal, Goal::Stack(SkillId::GOLANG));
+        assert_eq!(history.current().gaps, vec![Gap::Skill(SkillId::GOLANG)]);
+        assert_eq!(history.versions()[0].goal, Goal::Stack(SkillId::RUST));
+        let page = follow(&app, &reply, None).await;
+        assert!(page.text().contains("Profile saved. Path v2 created."));
 
-    let bad = post(&app.router, "/profile", &sam_form(&stack("424242")), None).await;
-    assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert!(bad.body.contains("Choose a stack from the skill graph."));
-    assert_eq!(versions(&app, 1).await, 2);
+        let bad = post_form(&app.router, SAVE, &sam_form(&stack("424242")), None).await;
+        let page = follow(&app, &bad, None).await;
+        assert!(page.text().contains("Choose a stack from the skill graph."));
+        assert_eq!(versions(&app, 1).await, 2);
+    });
 }
 
 // REQ-07: the head start comes before the gap table; a goal with no node shows 0 of 0.
-#[tokio::test]
-async fn head_start_before_the_gap_table() {
-    let app = app().await;
-    let (profile, _) = app
-        .db
-        .load_profile(&app.graph, 1)
-        .await
-        .expect("load")
-        .expect("exists");
-    let hs = head_start(&app.graph, &profile).expect("head start");
-    assert!(hs.covered > 0);
-    let page = get(&app.router, "/gaps", None).await;
-    let sentence = format!(
-        "Head start: {} of {} concepts already covered",
-        hs.covered, hs.total
-    );
-    assert!(page.text().contains(&sentence), "{}", page.text());
-    let head = page.body.find("Head start:").expect("head start shown");
-    let table = page.body.find("<table").expect("gap table shown");
-    assert!(head < table);
+#[test]
+fn head_start_before_the_gap_table() {
+    run(async {
+        let app = app().await;
+        let (profile, _) = app
+            .db
+            .load_profile(&app.graph, 1)
+            .await
+            .expect("load")
+            .expect("exists");
+        let hs = head_start(&app.graph, &profile).expect("head start");
+        assert!(hs.covered > 0);
+        let page = get(&app.router, "/gaps", None).await;
+        let sentence = format!(
+            "Head start: {} of {} concepts already covered",
+            hs.covered, hs.total
+        );
+        assert!(page.text().contains(&sentence), "{}", page.text());
+        let head = page.body.find("Head start:").expect("head start shown");
+        let table = page.body.find("<table").expect("gap table shown");
+        assert!(head < table);
 
-    post(
-        &app.router,
-        "/profile",
-        &sam_form(&[("goal_kind", "project"), ("goal_text", "A CLI for my team")]),
-        None,
-    )
-    .await;
-    let page = get(&app.router, "/gaps", None).await;
-    assert!(
-        page.text()
-            .contains("Head start: 0 of 0 concepts already covered")
-    );
-    assert!(page.text().contains("Add gaps by hand."));
+        post_form(
+            &app.router,
+            SAVE,
+            &sam_form(&[("goal_kind", "project"), ("goal_text", "A CLI for my team")]),
+            None,
+        )
+        .await;
+        let page = get(&app.router, "/gaps", None).await;
+        assert!(
+            page.text()
+                .contains("Head start: 0 of 0 concepts already covered")
+        );
+        assert!(page.text().contains("Add gaps by hand."));
+    });
 }
 
 // REQ-08: removing a gap creates version n+1 without it; a missing gap creates nothing.
-#[tokio::test]
-async fn remove_gap() {
-    let app = app().await;
-    let gap = [("gap", "concept:ownership".to_string())];
-    let reply = post(&app.router, "/gaps/remove", &gap, None).await;
-    reply.assert_see_other("/gaps?created=2");
-    let (_, history) = app
-        .db
-        .load_profile(&app.graph, 1)
-        .await
-        .expect("load")
-        .expect("exists");
-    assert_eq!(history.len(), 2);
-    assert!(!history.current().gaps.contains(&Gap::Concept("ownership")));
-    assert!(
-        history.versions()[0]
-            .gaps
-            .contains(&Gap::Concept("ownership"))
-    );
+#[test]
+fn remove_gap() {
+    run(async {
+        let app = app().await;
+        let gap = [("gap", "concept:ownership".to_string())];
+        let reply = post(&app.router, REMOVE_GAP, &gap, None).await;
+        reply.assert_redirect("/gaps?created=2");
+        let (_, history) = app
+            .db
+            .load_profile(&app.graph, 1)
+            .await
+            .expect("load")
+            .expect("exists");
+        assert_eq!(history.len(), 2);
+        assert!(!history.current().gaps.contains(&Gap::Concept("ownership")));
+        assert!(
+            history.versions()[0]
+                .gaps
+                .contains(&Gap::Concept("ownership"))
+        );
 
-    let page = get(&app.router, "/gaps?created=2", None).await;
-    assert!(page.text().contains("Path v2 created."));
-    assert!(
-        !page
-            .body
-            .contains(r#"<input type="hidden" name="gap" value="concept:ownership">"#)
-    );
+        let page = follow(&app, &reply, None).await;
+        assert!(page.text().contains("Path v2 created."));
+        assert!(
+            !page
+                .body
+                .contains(r#"<input type="hidden" name="gap" value="concept:ownership">"#)
+        );
 
-    let again = post(&app.router, "/gaps/remove", &gap, None).await;
-    again.assert_see_other("/gaps?error=missing");
-    assert_eq!(versions(&app, 1).await, 2);
-    let page = get(&app.router, "/gaps?error=missing", None).await;
-    assert!(page.text().contains("That gap is not on your path."));
+        let again = post(&app.router, REMOVE_GAP, &gap, None).await;
+        again.assert_redirect("/gaps?error=missing");
+        assert_eq!(versions(&app, 1).await, 2);
+        let page = follow(&app, &again, None).await;
+        assert!(page.text().contains("That gap is not on your path."));
+    });
 }
 
 // REQ-08: adding a gap creates version n+1 with it; present or unknown gaps create nothing.
-#[tokio::test]
-async fn add_gap() {
-    let app = app().await;
-    let page = get(&app.router, "/gaps", None).await;
-    assert!(
-        page.body
-            .contains(r#"<option value="skill:52">Golang</option>"#)
-    );
-    assert!(!page.body.contains(r#"<option value="concept:ownership">"#));
+#[test]
+fn add_gap() {
+    run(async {
+        let app = app().await;
+        let page = get(&app.router, "/gaps", None).await;
+        assert!(
+            page.body
+                .contains(r#"<option value="skill:52">Golang</option>"#)
+        );
+        assert!(!page.body.contains(r#"<option value="concept:ownership">"#));
 
-    let reply = post(
-        &app.router,
-        "/gaps/add",
-        &[("gap", "skill:52".into())],
-        None,
-    )
-    .await;
-    reply.assert_see_other("/gaps?created=2");
-    let (_, history) = app
-        .db
-        .load_profile(&app.graph, 1)
+        let reply = post(&app.router, ADD_GAP, &[("gap", "skill:52".into())], None).await;
+        reply.assert_redirect("/gaps?created=2");
+        let (_, history) = app
+            .db
+            .load_profile(&app.graph, 1)
+            .await
+            .expect("load")
+            .expect("exists");
+        assert!(
+            history
+                .current()
+                .gaps
+                .contains(&Gap::Skill(SkillId::GOLANG))
+        );
+
+        let cases = [
+            ("skill:52", "/gaps?error=present"),
+            ("concept:ownership", "/gaps?error=present"),
+            ("skill:424242", "/gaps?error=unknown"),
+            ("concept:nope", "/gaps?error=unknown"),
+            ("rust", "/gaps?error=unknown"),
+        ];
+        for (value, location) in cases {
+            let reply = post(&app.router, ADD_GAP, &[("gap", value.into())], None).await;
+            reply.assert_redirect(location);
+        }
+        assert_eq!(versions(&app, 1).await, 2);
+        let page = get(&app.router, "/gaps?error=present", None).await;
+        assert!(page.text().contains("That gap is already on your path."));
+        let page = get(&app.router, "/gaps?error=%3Cb%3Eecho", None).await;
+        assert!(
+            !page.text().contains("echo"),
+            "unknown codes are not echoed"
+        );
+    });
+}
+
+// REQ-08 conflict: when another save took the version number, the edit retries once with
+// the next number; a second conflict is an error alert, never a 500 page.
+#[test]
+fn version_conflict_retries_once_then_alerts() {
+    run(async {
+        let app = app().await;
+        let (profile, stale) = app
+            .db
+            .load_profile(&app.graph, 1)
+            .await
+            .expect("load")
+            .expect("exists");
+        // Another edit lands first and takes v2.
+        post(
+            &app.router,
+            REMOVE_GAP,
+            &[("gap", "concept:ownership".into())],
+            None,
+        )
         .await
-        .expect("load")
-        .expect("exists");
-    assert!(
-        history
-            .current()
-            .gaps
-            .contains(&Gap::Skill(SkillId::GOLANG))
-    );
+        .assert_redirect("/gaps?created=2");
 
-    let cases = [
-        ("skill:52", "/gaps?error=present"),
-        ("concept:ownership", "/gaps?error=present"),
-        ("skill:424242", "/gaps?error=unknown"),
-        ("concept:nope", "/gaps?error=unknown"),
-        ("rust", "/gaps?error=unknown"),
-    ];
-    for (value, location) in cases {
-        let reply = post(&app.router, "/gaps/add", &[("gap", value.into())], None).await;
-        reply.assert_see_other(location);
+        let db = app.db.clone();
+        let store = |version: skillpath::path::PathVersion| {
+            let db = db.clone();
+            Box::pin(async move { db.append_version(1, &version).await })
+                as skillpath::web::server::Step<'static, (), skillpath::db::DbError>
+        };
+        let edit = PathEdit::AddGap(Gap::Skill(SkillId::GOLANG));
+
+        // The retry reloads the stored history and takes v3.
+        let fresh_db = app.db.clone();
+        let fresh_graph = app.graph.clone();
+        let outcome = commit_version(
+            &app.graph,
+            &profile,
+            stale.clone(),
+            &edit,
+            move || {
+                Box::pin(async move {
+                    Ok::<_, AppError>(
+                        fresh_db
+                            .load_profile(&fresh_graph, 1)
+                            .await?
+                            .expect("exists")
+                            .1,
+                    )
+                })
+            },
+            store,
+        )
+        .await
+        .expect("no internal error");
+        assert!(matches!(outcome, Commit::Created(3)), "{outcome:?}");
+
+        // When the retry conflicts as well, the outcome is a conflict, not an error.
+        let stale_again = stale.clone();
+        let outcome = commit_version(
+            &app.graph,
+            &profile,
+            stale,
+            &PathEdit::AddGap(Gap::Skill(SkillId(90))),
+            move || Box::pin(async move { Ok::<_, AppError>(stale_again) }),
+            store,
+        )
+        .await
+        .expect("no internal error");
+        assert!(matches!(outcome, Commit::Conflict), "{outcome:?}");
+        assert_eq!(versions(&app, 1).await, 3);
+
+        let page = get(&app.router, "/gaps?error=conflict", None).await;
+        assert_eq!(page.status, StatusCode::OK);
+        assert!(
+            page.text()
+                .contains("Another edit created the same path version.")
+        );
+        let page = get(&app.router, "/profile?error=conflict", None).await;
+        assert!(
+            page.text()
+                .contains("Another save created the same path version.")
+        );
+    });
+}
+
+// REQ-08 conflict: many gap edits racing on one profile all answer with a redirect, and
+// every created version is stored once.
+#[test]
+fn racing_gap_edits_never_fail() {
+    run(async {
+        let app = app().await;
+        let gaps = [
+            "skill:52", "skill:90", "skill:26", "skill:7", "skill:9", "skill:33",
+        ];
+        let replies = futures_join(&app, &gaps).await;
+        let mut created = 0;
+        for reply in &replies {
+            assert!(
+                reply.status == StatusCode::FOUND,
+                "{} {}",
+                reply.status,
+                reply.body
+            );
+            let to = reply.location();
+            if to.starts_with("/gaps?created=") {
+                created += 1;
+            } else {
+                assert_eq!(to, "/gaps?error=conflict");
+            }
+        }
+        assert!(created > 0);
+        assert_eq!(versions(&app, 1).await, 1 + created);
+    });
+}
+
+async fn futures_join(app: &App, gaps: &[&str]) -> Vec<Reply> {
+    let mut handles = Vec::new();
+    for gap in gaps {
+        let router = app.router.clone();
+        let gap = (*gap).to_string();
+        handles.push(tokio::spawn(async move {
+            post(&router, ADD_GAP, &[("gap", gap)], None).await
+        }));
     }
-    assert_eq!(versions(&app, 1).await, 2);
-    let page = get(&app.router, "/gaps?error=present", None).await;
-    assert!(page.text().contains("That gap is already on your path."));
-    let page = get(&app.router, "/gaps?error=%3Cb%3Eecho", None).await;
-    assert!(!page.body.contains("echo"), "unknown codes are not echoed");
+    let mut replies = Vec::new();
+    for handle in handles {
+        replies.push(handle.await.expect("task"));
+    }
+    replies
 }
 
 // INV-3: with the agent on, the pages say so; the key value never reaches the DB.
-#[tokio::test]
-async fn agent_flag_only() {
-    let dir = TempDir::new().expect("temp dir");
-    let path = dir.path().join("agent.db");
-    let (router, _) = open_at(&path, graph(), true).await;
-    let page = get(&router, "/profile", None).await;
-    assert!(page.body.contains("Agent on"));
-    assert!(!page.body.contains("Offline mode"));
+#[test]
+fn agent_flag_only() {
+    run(async {
+        let dir = TempDir::new().expect("temp dir");
+        let path = dir.path().join("agent.db");
+        let (router, _) = open_at(&path, graph(), true).await;
+        let page = get(&router, "/profile", None).await;
+        assert!(page.body.contains("Agent on"));
+        assert!(!page.body.contains("Offline mode"));
+    });
 }

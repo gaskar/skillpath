@@ -1,0 +1,308 @@
+//! The Leptos app: the HTML shell, the router and the app shell (sidebar and top bar).
+
+use leptos::prelude::*;
+use leptos_meta::{MetaTags, Stylesheet, Title, provide_meta_context};
+use leptos_router::components::{Route, Router, Routes};
+use leptos_router::{SsrMode, path};
+
+use crate::ui::{Button, ButtonSize, ButtonVariant, Icon, Sheet};
+use crate::web::gaps::{AddGap, GapsPage, RemoveGap};
+use crate::web::profile::{CreateProfile, NewProfilePage, ProfilePage, SaveProfile, SelectProfile};
+use crate::web::{ShellData, get_shell};
+
+/// The HTML document around the app, rendered on the server.
+pub fn shell(options: LeptosOptions) -> impl IntoView {
+    view! {
+        <!DOCTYPE html>
+        <html lang="en">
+            <head>
+                <meta charset="utf-8"/>
+                <meta name="viewport" content="width=device-width, initial-scale=1"/>
+                <AutoReload options=options.clone()/>
+                <HydrationScripts options/>
+                <MetaTags/>
+            </head>
+            <body class="min-h-screen antialiased">
+                <App/>
+            </body>
+        </html>
+    }
+}
+
+/// The five state-changing server functions, shared so every page refetches its data when
+/// any of them completes.
+#[derive(Clone, Copy)]
+pub struct Actions {
+    pub save: ServerAction<SaveProfile>,
+    pub create: ServerAction<CreateProfile>,
+    pub select: ServerAction<SelectProfile>,
+    pub add_gap: ServerAction<AddGap>,
+    pub remove_gap: ServerAction<RemoveGap>,
+}
+
+impl Actions {
+    fn new() -> Actions {
+        Actions {
+            save: ServerAction::new(),
+            create: ServerAction::new(),
+            select: ServerAction::new(),
+            add_gap: ServerAction::new(),
+            remove_gap: ServerAction::new(),
+        }
+    }
+
+    /// Changes whenever any action completes.
+    pub fn version(&self) -> usize {
+        self.save.version().get()
+            + self.create.version().get()
+            + self.select.version().get()
+            + self.add_gap.version().get()
+            + self.remove_gap.version().get()
+    }
+}
+
+#[component]
+pub fn App() -> impl IntoView {
+    provide_meta_context();
+    provide_context(Actions::new());
+    view! {
+        <Stylesheet id="leptos" href="/pkg/skillpath.css"/>
+        <Router>
+            <Routes fallback=NotFound>
+                <Route path=path!("/profile") view=ProfilePage ssr=SsrMode::Async/>
+                <Route path=path!("/profile/new") view=NewProfilePage ssr=SsrMode::Async/>
+                <Route path=path!("/gaps") view=GapsPage ssr=SsrMode::Async/>
+            </Routes>
+        </Router>
+    }
+}
+
+#[component]
+fn NotFound() -> impl IntoView {
+    view! {
+        <Title text="Not found - skillpath"/>
+        <main class="mx-auto w-full max-w-xl p-8">
+            <h1 class="text-2xl font-semibold tracking-tight">"Page not found"</h1>
+            <p class="mt-4">
+                <a href="/profile" class="text-sm font-medium text-primary underline-offset-4 hover:underline">
+                    "Back to your profile"
+                </a>
+            </p>
+        </main>
+    }
+}
+
+/// Which sidebar entry is current.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Nav {
+    Profile,
+    NewProfile,
+    Gaps,
+}
+
+/// The app shell: sidebar (switcher, nav, mode badge), top bar with a status chip slot, and
+/// the page content.
+#[component]
+pub fn Shell(nav: Nav, title: &'static str, children: Children) -> impl IntoView {
+    let actions = expect_context::<Actions>();
+    let data = Resource::new(move || actions.version(), |_| get_shell());
+    let sidebar = move |data: ShellData| view! { <Sidebar data=data nav=nav/> };
+    view! {
+        <Title text=format!("{title} - skillpath")/>
+        <a
+            href="#main"
+            class="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:text-sm focus:shadow"
+        >
+            "Skip to content"
+        </a>
+        <div class="grid min-h-screen grid-cols-1 lg:grid-cols-[240px_minmax(0,1fr)]">
+            <aside class="hidden border-r bg-sidebar text-sidebar-foreground lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:overflow-y-auto">
+                <div class="flex h-14 shrink-0 items-center gap-2 px-4">
+                    <Logo/>
+                </div>
+                <Suspense fallback=|| ()>
+                    {move || Suspend::new(async move { data.await.ok().map(sidebar) })}
+                </Suspense>
+            </aside>
+            <div class="min-w-0">
+                <header class="sticky top-0 z-10 flex h-14 items-center gap-3 border-b bg-background/95 px-4 lg:px-6">
+                    <Sheet label="Menu">
+                        <Suspense fallback=|| ()>
+                            {move || Suspend::new(async move { data.await.ok().map(sidebar) })}
+                        </Suspense>
+                    </Sheet>
+                    <span class="lg:hidden">
+                        <Logo/>
+                    </span>
+                    <Suspense fallback=|| ()>
+                        {move || Suspend::new(async move {
+                            data.await
+                                .ok()
+                                .map(|d| {
+                                    view! {
+                                        <nav aria-label="Breadcrumb" class="hidden text-sm text-muted-foreground md:block">
+                                            <span>{d.name}</span>
+                                            " "
+                                            <span class="text-muted-foreground/60">"/"</span>
+                                            " "
+                                            <span class="font-medium text-foreground">{title}</span>
+                                        </nav>
+                                        <div class="ml-auto flex items-center gap-2" data-slot="status-chips">
+                                            <ModeChip agent_on=d.agent_on/>
+                                        </div>
+                                    }
+                                })
+                        })}
+                    </Suspense>
+                </header>
+                <main id="main" class="mx-auto w-full max-w-3xl p-4 lg:p-8">
+                    {children()}
+                </main>
+            </div>
+        </div>
+    }
+}
+
+#[component]
+fn Logo() -> impl IntoView {
+    view! {
+        <a href="/profile" class="text-base font-bold tracking-tight text-foreground">
+            "skill"
+            <span class="text-primary">"path"</span>
+        </a>
+    }
+}
+
+/// The top-bar chip: "Offline mode" or "Agent on", from the startup key check.
+#[component]
+fn ModeChip(agent_on: bool) -> impl IntoView {
+    let (dot, label) = if agent_on {
+        ("size-2 rounded-full bg-success", "Agent on")
+    } else {
+        ("size-2 rounded-full bg-muted-foreground", "Offline mode")
+    };
+    view! {
+        <span class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium">
+            <span class=dot aria-hidden="true"></span>
+            {label}
+        </span>
+    }
+}
+
+const NAV_LINK: &str = "flex h-8 w-full items-center gap-2 rounded-md px-2 text-sm hover:bg-sidebar-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+const NAV_LINK_CURRENT: &str = "flex h-8 w-full items-center gap-2 rounded-md px-2 text-sm hover:bg-sidebar-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring bg-sidebar-accent font-medium text-foreground";
+
+/// The sidebar body, shared by the desktop sidebar and the phone sheet.
+#[component]
+fn Sidebar(data: ShellData, nav: Nav) -> impl IntoView {
+    let actions = expect_context::<Actions>();
+    let next = if nav == Nav::Gaps {
+        "/gaps"
+    } else {
+        "/profile"
+    };
+    let link = |current: bool| if current { NAV_LINK_CURRENT } else { NAV_LINK };
+    let aria = |current: bool| current.then_some("page");
+    let options = data
+        .profiles
+        .into_iter()
+        .map(|p| view! { <option value=p.id.to_string() selected=p.selected>{p.name}</option> })
+        .collect_view();
+    let mode = if data.agent_on {
+        view! {
+            <div class="flex items-center gap-2 font-medium text-foreground">
+                <span class="size-2 rounded-full bg-success" aria-hidden="true"></span>
+                "Agent on"
+            </div>
+            <p class="mt-1 text-[11px] text-muted-foreground">"An API key was found at startup."</p>
+        }
+        .into_any()
+    } else {
+        view! {
+            <div class="flex items-center gap-2 font-medium text-foreground">
+                <span class="size-2 rounded-full bg-muted-foreground" aria-hidden="true"></span>
+                "Offline mode"
+            </div>
+            <p class="mt-1 text-[11px] text-muted-foreground">
+                "Gaps and paths come from the skill graph. No API key needed."
+            </p>
+        }
+        .into_any()
+    };
+    view! {
+        <div class="px-3">
+            <ActionForm action=actions.select attr:class="space-y-2 rounded-md border bg-background p-2 shadow-sm">
+                <input type="hidden" name="next" value=next/>
+                <div class="flex items-center gap-2">
+                    <span
+                        class="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-foreground"
+                        aria-hidden="true"
+                    >
+                        {data.initial}
+                    </span>
+                    <span class="min-w-0 flex-1">
+                        <span class="block truncate text-sm font-medium leading-tight text-foreground">
+                            {data.name}
+                        </span>
+                        <span class="block truncate text-[11px] text-muted-foreground">
+                            {format!("Goal: {}", data.goal)}
+                        </span>
+                    </span>
+                </div>
+                <label class="block">
+                    <span class="sr-only">"Switch profile"</span>
+                    <select
+                        name="profile"
+                        class="flex h-8 w-full rounded-md border border-input bg-background px-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                        {options}
+                    </select>
+                </label>
+                <div class="flex items-center gap-2">
+                    <Button variant=ButtonVariant::Outline size=ButtonSize::Xs>"Switch"</Button>
+                    <a
+                        href="/profile/new"
+                        class="ml-auto inline-flex items-center gap-1 rounded-sm text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                        <Icon name="plus" class="size-3.5"/>
+                        "New profile"
+                    </a>
+                </div>
+            </ActionForm>
+        </div>
+        <nav class="mt-4 px-3" aria-label="Main">
+            <p class="px-2 pb-1 text-[11px] font-medium text-muted-foreground">"Learn"</p>
+            <ul class="space-y-0.5">
+                <li>
+                    <a href="/profile" class=link(nav == Nav::Profile) aria-current=aria(nav == Nav::Profile)>
+                        <Icon name="user"/>
+                        "Profile"
+                    </a>
+                </li>
+                <li>
+                    <a href="/gaps" class=link(nav == Nav::Gaps) aria-current=aria(nav == Nav::Gaps)>
+                        <Icon name="list"/>
+                        "Gaps"
+                        <span class="ml-auto font-mono text-[11px] text-muted-foreground">
+                            {data.gap_count}
+                        </span>
+                    </a>
+                </li>
+            </ul>
+        </nav>
+        <div class="mx-3 mt-5 rounded-lg border bg-background p-3">
+            <div class="flex items-baseline justify-between text-xs">
+                <span class="font-medium text-foreground">{format!("Path v{}", data.version)}</span>
+                <span class="text-muted-foreground tabular-nums">
+                    {format!("{} gaps", data.gap_count)}
+                </span>
+            </div>
+            <p class="mt-1 text-[11px] text-muted-foreground">
+                "Gap edits and goal changes add a version."
+            </p>
+        </div>
+        <div class="mt-5 p-3 lg:mt-auto">
+            <div class="rounded-lg border bg-background p-3 text-xs">{mode}</div>
+        </div>
+    }
+}

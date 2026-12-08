@@ -36,7 +36,7 @@ The first command should list the commits for that decision. The second should s
 | | |
 |---|---|
 | Stack you built in | Rust |
-| Interface (API, CLI, UI, other) | Web UI, rendered on the server |
+| Interface (API, CLI, UI, other) | Web UI, server-rendered with Leptos and hydrated in WASM |
 | Coding agent(s) and model(s) | Claude Code with Claude Opus 5.5, driven by BMad |
 | LLM used in the agent feature | Claude via the Messages API (planned) |
 | Extensions built, if any | None yet |
@@ -45,17 +45,17 @@ The first command should list the commits for that decision. The second should s
 
 Copy the block below once per decision.
 
-### D1. Title of the decision
+### D1. Leptos full-stack SSR with hydration on axum for the UI
 
-- **When:** day 1, 2, 3, 4 or 5
-- **Area:** for example architecture, data, testing, tooling, interface, agent setup
-- **Context:** what problem or question you faced
-- **Options considered:** the alternatives you weighed, at least two
-- **Choice:** what you went with
-- **Why:** the reasons, including trade-offs you accepted
-- **Agent's role:** what you asked your coding agent to do here, and where you steered, corrected or overruled it
-- **Commits:** short hashes of the commits tagged `Decision: D1`, filled in as you go
-- **Looking back:** would you decide the same way? What would you change with more time?
+- **When:** day 1
+- **Area:** interface, architecture
+- **Context:** the UI had to be Rust so the whole submission stays in the assigned stack, while every capability still works with no API key and with JavaScript off (INV-5). Story 2 first shipped the pages as askama templates with vendored htmx.
+- **Options considered:** keep askama + htmx; Leptos SSR + hydration on axum through cargo-leptos; Leptos CSR through Trunk with a JSON API; Leptos islands; React or Angular with shadcn.
+- **Choice:** Leptos 0.8 SSR with hydration on axum, built by cargo-leptos 0.3.13, one crate with `ssr` and `hydrate` features (sqlx and `Db` only under `ssr`). Every state change is a server function behind an `ActionForm` (`save_profile`, `create_profile`, `select_profile`, `add_gap`, `remove_gap`) that redirects to a page showing the change. The shadcn look is a hand-ported Rust `ui` module styled by the Tailwind standalone CLI; the generated `static/app.css` is committed and served through cargo-leptos `style-file`.
+- **Why:** it is the only Leptos shape that keeps INV-5: the server renders full HTML and forms post as plain forms without JS, and the WASM bundle only enhances them. CSR leaves a blank page with JS off; islands had more unknowns overnight. Trade-offs: two builds per change, `cargo run` alone no longer builds the client (the run command is `cargo leptos serve` after two install commands), and hydration mismatches are a new class of bug.
+- **Agent's role:** the agent ported story 2's pages and tests to Leptos behind a 60-minute fallback gate (passed after about 20 minutes: `/profile` served from the shared `Db`, one `ActionForm` saving with JS off and on). It chose an opaque server-side stash so a rejected form keeps its values and field errors after a plain-form redirect, and added one retry on a path-version number conflict. I set the gate, the pinned versions and the rule that story 2's `Db`, validation messages and flash codes stay unchanged.
+- **Commits:** the commit that adds this entry, tagged `Decision: D1`
+- **Looking back:** *(to fill in at the end)*
 
 ### D2. Graph-first deterministic planner, with the LLM as enrichment only
 

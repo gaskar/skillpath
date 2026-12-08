@@ -1,9 +1,0 @@
-{#- shadcn Alert with role="status". Variants: success, warning, info, destructive. -#}
-{% macro alert(variant) -%}
-<div role="status" class="rounded-lg border px-4 py-3 text-sm
-{%- if variant == "success" %} border-success/30 bg-success-muted text-success
-{%- elif variant == "warning" %} border-warning/30 bg-warning-muted text-warning
-{%- elif variant == "info" %} border-info/30 bg-info-muted text-info
-{%- else %} border-destructive/50 text-destructive
-{%- endif %}">{{ caller() }}</div>
-{%- endmacro %}

@@ -4,7 +4,7 @@ const c = (name) => `hsl(var(--${name}) / <alpha-value>)`;
 
 /** @type {import('tailwindcss').Config} */
 module.exports = {
-  content: ["./templates/**/*.html"],
+  content: ["./src/**/*.rs"],
   theme: {
     extend: {
       colors: {
