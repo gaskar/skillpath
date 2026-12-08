@@ -426,10 +426,11 @@ pub async fn save_profile(
     #[server(default)] form: HashMap<String, String>,
 ) -> Result<(), ServerFnError> {
     use super::server::{
-        AppError, Commit, StashedForm, commit_version, internal, reload_history, selected, state,
+        AppError, Commit, StashedForm, commit_version, finish_action, reload_history, selected,
+        state,
     };
     use crate::path::PathEdit;
-    async {
+    let result = async {
         let state = state()?;
         let sel = selected(&state).await?;
         let pairs: Vec<(String, String)> = form.into_iter().collect();
@@ -466,9 +467,8 @@ pub async fn save_profile(
             Commit::Rejected(err) => Err(AppError::from(err)),
         }
     }
-    .await
-    .map(|to| leptos_axum::redirect(&to))
-    .map_err(internal)
+    .await;
+    finish_action(result, "/profile")
 }
 
 /// Stores a new profile with path v1 and selects it.
@@ -476,8 +476,8 @@ pub async fn save_profile(
 pub async fn create_profile(
     #[server(default)] form: HashMap<String, String>,
 ) -> Result<(), ServerFnError> {
-    use super::server::{AppError, StashedForm, internal, set_profile_cookie, state};
-    async {
+    use super::server::{AppError, StashedForm, finish_action, set_profile_cookie, state};
+    let result = async {
         let state = state()?;
         let pairs: Vec<(String, String)> = form.into_iter().collect();
         let mut parsed = ProfileForm::parse(&state.graph, pairs.clone());
@@ -493,9 +493,8 @@ pub async fn create_profile(
         set_profile_cookie(id);
         Ok::<_, AppError>("/profile?new=1".to_string())
     }
-    .await
-    .map(|to| leptos_axum::redirect(&to))
-    .map_err(internal)
+    .await;
+    finish_action(result, "/profile/new")
 }
 
 /// Selects a profile by setting the cookie, when the id exists.
@@ -504,23 +503,22 @@ pub async fn select_profile(
     #[server(default)] profile: String,
     #[server(default)] next: String,
 ) -> Result<(), ServerFnError> {
-    use super::server::{AppError, internal, set_profile_cookie, state};
-    async {
+    use super::server::{AppError, finish_action, set_profile_cookie, state};
+    let to = match next.as_str() {
+        "/gaps" => "/gaps",
+        _ => "/profile",
+    };
+    let result = async {
         let state = state()?;
-        let to = match next.as_str() {
-            "/gaps" => "/gaps",
-            _ => "/profile",
-        };
         let wanted = profile.trim().parse::<crate::db::ProfileId>().ok();
         let profiles = state.db.list_profiles().await?;
         if let Some(id) = wanted.filter(|id| profiles.iter().any(|p| p.id == *id)) {
             set_profile_cookie(id);
         }
-        Ok::<_, AppError>(to)
+        Ok::<_, AppError>(to.to_string())
     }
-    .await
-    .map(leptos_axum::redirect)
-    .map_err(internal)
+    .await;
+    finish_action(result, to)
 }
 
 /// The flash alert for the profile page's query string, from a fixed message map.
@@ -530,6 +528,10 @@ pub fn profile_flash(query: &HashMap<String, String>) -> Option<Flash> {
     } else if query.get("error").map(String::as_str) == Some("conflict") {
         Some(Flash::error(
             "Another save created the same path version. Nothing was saved. Try again.",
+        ))
+    } else if query.get("error").map(String::as_str) == Some("server") {
+        Some(Flash::error(
+            "Something went wrong on the server. Nothing was saved. Try again.",
         ))
     } else if let Some(created) = created_alert(query.get("created").map(String::as_str)) {
         Some(Flash::success(format!(

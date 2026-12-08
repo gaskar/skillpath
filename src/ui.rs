@@ -41,10 +41,10 @@ pub fn button_classes(variant: ButtonVariant, size: ButtonSize) -> String {
         ButtonVariant::Link => "text-primary underline-offset-4 hover:underline",
     };
     let size = match size {
-        ButtonSize::Default => "h-9 px-4 py-2",
+        ButtonSize::Default => "h-9 max-lg:h-11 px-4 py-2",
         ButtonSize::Sm => "h-8 max-lg:h-11 px-3 text-xs",
         ButtonSize::Xs => "h-7 px-2 text-xs max-lg:h-11",
-        ButtonSize::Icon => "size-9",
+        ButtonSize::Icon => "size-9 max-lg:size-11",
     };
     format!("{base} {variant} {size}")
 }
@@ -155,18 +155,18 @@ pub fn CardHeader(
 /// The shadcn Input classes; an invalid field gets the destructive border and ring.
 pub fn input_classes(invalid: bool) -> &'static str {
     if invalid {
-        "flex h-9 w-full rounded-md border bg-transparent px-3 py-1 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 border-destructive focus-visible:ring-destructive"
+        "flex h-9 max-lg:h-11 w-full rounded-md border bg-transparent px-3 py-1 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 border-destructive focus-visible:ring-destructive"
     } else {
-        "flex h-9 w-full rounded-md border bg-transparent px-3 py-1 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 border-input focus-visible:ring-ring"
+        "flex h-9 max-lg:h-11 w-full rounded-md border bg-transparent px-3 py-1 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 border-input focus-visible:ring-ring"
     }
 }
 
 /// The shadcn Select classes.
 pub fn select_classes(invalid: bool) -> &'static str {
     if invalid {
-        "flex h-9 w-full items-center rounded-md border bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 border-destructive focus-visible:ring-destructive"
+        "flex h-9 max-lg:h-11 w-full items-center rounded-md border bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 border-destructive focus-visible:ring-destructive"
     } else {
-        "flex h-9 w-full items-center rounded-md border bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 border-input focus-visible:ring-ring"
+        "flex h-9 max-lg:h-11 w-full items-center rounded-md border bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 border-input focus-visible:ring-ring"
     }
 }
 
@@ -238,7 +238,7 @@ pub fn Sheet(label: &'static str, children: Children) -> impl IntoView {
     view! {
         <details class="group lg:hidden">
             <summary
-                class="inline-flex size-9 cursor-pointer list-none items-center justify-center rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                class="inline-flex size-9 max-lg:size-11 cursor-pointer list-none items-center justify-center rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 aria-label=label
             >
                 <Icon name="menu"/>

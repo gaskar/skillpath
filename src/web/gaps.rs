@@ -21,6 +21,7 @@ pub fn error_alert(code: &str) -> Option<Flash> {
         "conflict" => {
             "Another edit created the same path version. No version was created. Try again."
         }
+        "server" => "Something went wrong on the server. No version was created. Try again.",
         _ => return None,
     };
     Some(Flash::error(message))
@@ -242,31 +243,29 @@ pub async fn gaps_page() -> Result<GapsPageData, ServerFnError> {
 /// Adds a gap: a new path version including it.
 #[leptos::server(prefix = "/api", endpoint = "add_gap")]
 pub async fn add_gap(#[server(default)] gap: String) -> Result<(), ServerFnError> {
-    use super::server::{internal, selected, state};
+    use super::server::{finish_action, selected, state};
     use crate::path::PathEdit;
-    async {
+    let result = async {
         let state = state()?;
         let sel = selected(&state).await?;
         server::edit_gaps(&state, sel, &gap, PathEdit::AddGap).await
     }
-    .await
-    .map(|to| leptos_axum::redirect(&to))
-    .map_err(internal)
+    .await;
+    finish_action(result, "/gaps")
 }
 
 /// Removes a gap: a new path version without it.
 #[leptos::server(prefix = "/api", endpoint = "remove_gap")]
 pub async fn remove_gap(#[server(default)] gap: String) -> Result<(), ServerFnError> {
-    use super::server::{internal, selected, state};
+    use super::server::{finish_action, selected, state};
     use crate::path::PathEdit;
-    async {
+    let result = async {
         let state = state()?;
         let sel = selected(&state).await?;
         server::edit_gaps(&state, sel, &gap, PathEdit::RemoveGap).await
     }
-    .await
-    .map(|to| leptos_axum::redirect(&to))
-    .map_err(internal)
+    .await;
+    finish_action(result, "/gaps")
 }
 
 /// `/gaps`.

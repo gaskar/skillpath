@@ -221,6 +221,21 @@ pub mod server {
         ServerFnError::new("Something went wrong on the server.")
     }
 
+    /// Ends a form action: redirects to the page it chose or, on an internal failure,
+    /// logs it and redirects to `page` with the `server` error code, so the failure
+    /// shows as an alert with JavaScript off and on.
+    pub fn finish_action(
+        result: Result<String, AppError>,
+        page: &str,
+    ) -> Result<(), ServerFnError> {
+        let to = result.unwrap_or_else(|err| {
+            eprintln!("skillpath: internal error: {err}");
+            format!("{page}?error=server")
+        });
+        leptos_axum::redirect(&to);
+        Ok(())
+    }
+
     /// The app state from the server function or render context.
     pub fn state() -> Result<AppState, AppError> {
         use_context::<AppState>().ok_or_else(|| AppError::Request("no app state".into()))

@@ -1025,6 +1025,37 @@ fn version_conflict_retries_once_then_alerts() {
     });
 }
 
+// INV-5: an internal failure in a form action still redirects to the page, which shows an
+// error alert, so a failed save never looks like nothing happened.
+#[test]
+fn internal_failure_redirects_to_an_error_alert() {
+    run(async {
+        let app = app().await;
+        let url = format!("sqlite://{}", app.path.display());
+        let pool = sqlx::SqlitePool::connect(&url).await.expect("connect");
+        sqlx::query(
+            "CREATE TRIGGER fail_versions BEFORE INSERT ON path_versions \
+             BEGIN SELECT RAISE(ABORT, 'disk says no'); END",
+        )
+        .execute(&pool)
+        .await
+        .expect("trigger");
+        pool.close().await;
+
+        let reply = post(&app.router, ADD_GAP, &[("gap", "skill:52".into())], None).await;
+        reply.assert_redirect("/gaps?error=server");
+        let page = follow(&app, &reply, None).await;
+        assert_eq!(page.status, StatusCode::OK);
+        assert!(page.text().contains("Something went wrong on the server."));
+
+        let reply = post_form(&app.router, SAVE, &sam_form(&stack("52")), None).await;
+        reply.assert_redirect("/profile?error=server");
+        let page = follow(&app, &reply, None).await;
+        assert!(page.text().contains("Something went wrong on the server."));
+        assert_eq!(versions(&app, 1).await, 1);
+    });
+}
+
 // REQ-08 conflict: many gap edits racing on one profile all answer with a redirect, and
 // every created version is stored once.
 #[test]

@@ -262,7 +262,7 @@ fn Sidebar(data: ShellData, nav: Nav) -> impl IntoView {
                     <Button variant=ButtonVariant::Outline size=ButtonSize::Xs>"Switch"</Button>
                     <a
                         href="/profile/new"
-                        class="ml-auto inline-flex items-center gap-1 rounded-sm text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        class="ml-auto inline-flex max-lg:min-h-11 items-center gap-1 rounded-sm text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                         <Icon name="plus" class="size-3.5"/>
                         "New profile"
