@@ -6,7 +6,7 @@ parent: epic-skillpath
 covers: [REQ-42, REQ-43, REQ-44, REQ-45, REQ-46, REQ-47]
 okrs: [OKR-1]
 invariants: [INV-3, INV-8, INV-9]
-context: [docs/CHALLENGE.md, .worklog/README.md, README.md, _bmad-output/brainstorm-agentic-learning-path/brainstorm-agentic-learning-path.md, Cargo.toml]
+context: [_bmad-output/decision-record-leptos-frontend/decision-record-leptos-frontend.md, docs/CHALLENGE.md, .worklog/README.md, README.md, _bmad-output/brainstorm-agentic-learning-path/brainstorm-agentic-learning-path.md, Cargo.toml]
 after: [5]
 refined: true
 hitl: true
@@ -50,7 +50,7 @@ The repository becomes a complete submission against the challenge checklist: a 
 | Case / ID | Input / Condition | Expected Observable Output | Check Method |
 | --- | --- | --- | --- |
 | REQ-42 (OKR-1) | Rehearse `docs/demo-script.md` with a timer | 5 of 5 capabilities on screen in 3 minutes or less | Person, timed run |
-| REQ-43 | Open `AGENTS.md` | Module layout, idioms, `cargo test` / `cargo clippy` commands, link to `docs/CHALLENGE.md` | Read |
+| REQ-43 | Open `AGENTS.md` | Module layout, idioms, `cargo leptos serve`, the two install commands, `cargo test --features ssr` and both clippy commands (`ssr`; `hydrate` on wasm32), link to `docs/CHALLENGE.md` | Read |
 | REQ-44, INV-3 | `grep -rE` over `.claude/` and session logs for home paths, emails, account IDs and `sk-ant` | No matches | CLI |
 | REQ-45 | `wc -l .worklog/README.md`; search for "Delete this example" | Under 200 lines; no match | CLI |
 | REQ-46 | `cargo metadata --no-deps` | description, license and rust_version set | CLI |

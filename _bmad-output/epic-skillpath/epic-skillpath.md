@@ -11,6 +11,7 @@ companions:
   - _bmad-output/ux-mockups-v2/EXPERIENCE.md
   - _bmad-output/ux-mockups-v2/DESIGN.md
   - _bmad-output/ux-mockups-v2/ux-quick-skillpath-v2.md
+  - _bmad-output/decision-record-leptos-frontend/decision-record-leptos-frontend.md
 after: []
 refined: true
 risk: high
@@ -20,7 +21,7 @@ risk: high
 
 ## Description
 
-skillpath is a Rust web app for the "Go beyond your stack" hackathon. It plans a learning path as the difference between what a TypeScript developer knows and the goal Rust. A deterministic planner over `skills.json` and a hand-written transfer table produces gaps and an ordered, versioned path. The Tutor (an agent with a bounded read-only tool loop) personalises notes, grades answers and proposes path edits that apply only on accept. Everything works offline first. Intent: [brainstorm-agentic-learning-path.md](../brainstorm-agentic-learning-path/brainstorm-agentic-learning-path.md).
+skillpath is a Rust web app for the "Go beyond your stack" hackathon, with a Leptos 0.8 frontend rendered on the server and hydrated in WASM. It plans a learning path as the difference between what a TypeScript developer knows and the goal Rust. A deterministic planner over `skills.json` and a hand-written transfer table produces gaps and an ordered, versioned path. The Tutor (an agent with a bounded read-only tool loop) personalises notes, grades answers and proposes path edits that apply only on accept. Everything works offline first. Intent: [brainstorm-agentic-learning-path.md](../brainstorm-agentic-learning-path/brainstorm-agentic-learning-path.md).
 
 ## Outcome
 
@@ -122,7 +123,8 @@ Submission
 | Story | Chunky Vertical Slice | Requirements Covered | Binding Invariants | OKRs Moved |
 | --- | --- | --- | --- | --- |
 | **1** | Planner core: graph + Rust graft, transfer table, gaps, ordered path, versions, diff, derived progress, unit-tested | REQ-05, REQ-06, REQ-09, REQ-11, REQ-12, REQ-15, REQ-17 (core), REQ-18 | INV-2, INV-6, INV-7, INV-8, INV-9, INV-10 | |
-| **2** | Sam keeps a profile and edits gaps in the browser on SQLite | REQ-01, REQ-02, REQ-03, REQ-04, REQ-07, REQ-08, REQ-19, REQ-48 | INV-3, INV-5, INV-8, INV-9, INV-10 | |
+| **2** | Sam keeps a profile and edits gaps in the browser on SQLite (built backend-only; styling and REQ-48 moved to 7) | REQ-01, REQ-02, REQ-03, REQ-04, REQ-07, REQ-08, REQ-19, REQ-48 | INV-3, INV-5, INV-8, INV-9, INV-10 | |
+| **7** | Profile and gaps ported to Leptos SSR + hydration in the shadcn look, app shell, toolchain setup, 01:30 CET fallback gate | REQ-01, REQ-02, REQ-03, REQ-04, REQ-07, REQ-08, REQ-19, REQ-48 | INV-3, INV-5, INV-8, INV-9, INV-10 | |
 | **3** | Sam follows the path, checks steps and compares versions offline with OfflineTutor | REQ-10, REQ-13, REQ-14, REQ-16, REQ-17, REQ-20, REQ-48 | INV-2, INV-4, INV-5, INV-7, INV-8, INV-9, INV-10 | |
 | **4** | ClaudeTutor with the bounded tool loop and every failure path | REQ-21 - REQ-29, REQ-49 | INV-1, INV-2, INV-3, INV-4, INV-8, INV-9, INV-10 | |
 | **5** | Tutor chat panel: streaming, proposals, slash commands, Cmd+K | REQ-30 - REQ-41, REQ-48 | INV-1, INV-4, INV-5, INV-7, INV-8, INV-9, INV-10 | |
@@ -130,8 +132,8 @@ Submission
 
 ## Done when
 
-- `cargo test` and `cargo clippy -- -D warnings` pass on a clean checkout (INV-10).
-- `cargo run` with no environment variables shows all five capabilities working with JavaScript off (INV-5).
+- `cargo test --features ssr`, `cargo clippy --all-targets --features ssr -- -D warnings` and `cargo clippy --features hydrate --target wasm32-unknown-unknown -- -D warnings` pass on a clean checkout (INV-10).
+- `cargo leptos serve` with no environment variables shows all five capabilities working with JavaScript off (INV-5).
 - With a key set, the Tutor answers a step question with tool rows and the `agent` badge; `AGENT_FAULT=timeout` and `AGENT_FAULT=badjson` show labelled graph fallbacks (INV-4).
 - A dry run of `docs/demo-script.md` shows 5 of 5 capabilities in 3 minutes or less (OKR-1).
 - `git log --grep="Decision: Dn"` lists commits for each of D1-D6, and the worklog is under 200 lines with the example removed (INV-9).
@@ -139,7 +141,7 @@ Submission
 
 ## Boundaries
 
-- Non-goal: accounts or auth; spaced repetition; analytics; Leptos hydration; any TypeScript or client build step.
+- Non-goal: accounts or auth; spaced repetition; analytics; Leptos islands or 0.9 pre-releases; any TypeScript or JavaScript build step (the WASM bundle is built from Rust by cargo-leptos).
 - Non-goal: more than one seeded persona plus one created profile.
 - Non-goal: hosted course content; steps link to The Book or Rust by Example.
 - Parked (user decision 2026-12-08, 8 h budget): Tutor Stop button, rate-limit send queue ("sends again at {t}"), "Not sent" bubble, and "Restore v{n-1}" on accepted proposals (EXPERIENCE.md State Patterns).
@@ -153,6 +155,7 @@ Submission
 - architecture — _bmad-output/tech-evaluation-agent-library/tech-evaluation-agent-library.md, section Revision 2: agentic chat (D4)
 - design — _bmad-output/ux-mockups-v2/EXPERIENCE.md (wins on conflict), _bmad-output/ux-mockups-v2/DESIGN.md
 - design — _bmad-output/ux-mockups-v2/ux-quick-skillpath-v2.md, section Architecture impact
+- decision — _bmad-output/decision-record-leptos-frontend/decision-record-leptos-frontend.md (revised D1; wins over the 2026-12-08 D1 wording)
 - template — .worklog/README.md, section Linking decisions to your git history
 
 ## Notes
@@ -163,15 +166,22 @@ Submission
 - Source conflict: intent section 3 Won't lists "a tool-using agent loop"; tech evaluation Revision 2 and UX v2 require a bounded tool loop.
 - Decision: 2026-12-08: the bounded tool loop of D4 Revision 2 wins, with the single-call fallback if the time box runs out (user brief).
 - Source conflict: the intent says mobile-friendly and htmx is a Could; UX v2 is desktop-first with vendored htmx and SSE.
-- Decision: 2026-12-08: UX v2 wins: desktop-first at 1440 x 900, responsive to 390 px, vendored htmx + SSE (user brief).
+- Decision: 2026-12-08: UX v2 wins: desktop-first at 1440 x 900, responsive to 390 px, vendored htmx + SSE (user brief). (htmx part superseded 2026-12-09 by Leptos; SSE kept.)
 - Decision: 2026-12-08: Cmd+K palette and slash commands ship in story 5, settling UX v2's open question on Cmd K (user brief).
 - Decision: 2026-12-08: every story updates `README.md` for what it ships and logs its Dn entries in its first carrying commit (standing user rule).
-- Decision: 2026-12-08: worklog decisions D1-D6 as named in the intent, with D1 widened to the shadcn look via askama + Tailwind standalone CLI and D4 per the tech evaluation (user brief).
+- Decision: 2026-12-08: worklog decisions D1-D6 as named in the intent, with D1 widened to the shadcn look via askama + Tailwind standalone CLI and D4 per the tech evaluation (user brief). (D1 superseded 2026-12-09 by the decision record.)
 - Decision: 2026-12-08: slicing: six stories in the intent's build order; the ClaudeTutor loop stays at story 4 behind the offline baseline, guarded by a plan checkpoint and the single-call fallback (Sofia, pending user approval).
-- Decision: 2026-12-08: slicing: D1 is logged with story 2, the first commit with axum and askama code, not with the pure core (Sofia, pending user approval).
+- Decision: 2026-12-08: slicing: D1 is logged with story 2, the first commit with axum and askama code, not with the pure core (Sofia, pending user approval). (Superseded 2026-12-09: D1 is logged with story 7.)
 - Assumption: a claimed skill counts as known for gap subtraction at level 3 or above (intent suggestion).
 - Assumption: the grafted Rust node is a root with no parent (intent: "new root"); Rust path concepts come from the transfer table, not graph ancestors.
 - Open question: which edges or relations connect the grafted Rust node to C++ and Golang, and which transfer-table concepts map onto graph nodes? Owner: build, story 1. Non-blocking.
 - Open question: which Claude model id and Messages API request shape? Verify against the current Claude API docs at build time. Owner: build, story 4. Non-blocking.
 - Decision (2026-12-08, user): Role and Project goals are free text; with the agent on, the Tutor maps the text to graph skill ids, validated against the graph and confirmed by the user (REQ-49, story 4); offline, the user picks skills from the graph search (story 2).
 - Decision (2026-12-08, user): park the UX v2 states Stop, rate-limit send queue, "Not sent" bubble and "Restore v{n-1}"; they may return as extensions if time remains.
+- Decision (2026-12-09, user): the frontend moves from server-rendered axum + askama + htmx to Leptos 0.8 SSR with hydration on axum via cargo-leptos, per the accepted decision record; React and Angular were rejected under the challenge stack rule. This supersedes the 2026-12-08 D1 wording and the htmx half of the UX v2 decision; the axum SSE route for Tutor streaming stays.
+- Decision (2026-12-09, user): INV-5 stays as written: pages render on the server and every `ActionForm` posts as a plain form with JavaScript off; the WASM bundle is progressive enhancement only.
+- Decision (2026-12-09, user): the run command becomes `cargo leptos serve`, after `rustup target add wasm32-unknown-unknown` and `cargo install cargo-leptos --locked --version 0.3.13`; "runs with plain `cargo run`" is dropped.
+- Decision (2026-12-09, user): fallback gate at 01:30 CET: the cargo-leptos build serves `/profile` from the shared `Db` and one `ActionForm` works with JavaScript off and on. IF it fails, THEN story 7 styles the askama pages, D1 is logged in its original form, stories 3 to 5 revert to their 2026-12-08 wording, and the record is noted as rejected in the worklog's Looking back.
+- Decision (2026-12-09, user): story 2 was committed backend-only (422454f); its styling, REQ-48 width check, D1 entry and review move to new story 7, ordered before story 3. D1 is logged with the first Leptos commit.
+- Decision (2026-12-09, user): no approval stops: `plan_checkpoint = false` on stories 4 and 7 (decided 2026-12-08); story 4 stays hitl for the live key check.
+- Decision (2026-12-09, replan): stories 3, 4 and 5 re-sliced in place: Leptos routes, server functions and `ActionForm`s replace askama templates and form routes; story 5 keeps the axum SSE route read by a hydrated `EventSource` component.

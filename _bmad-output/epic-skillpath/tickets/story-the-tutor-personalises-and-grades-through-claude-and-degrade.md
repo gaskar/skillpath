@@ -6,7 +6,7 @@ parent: epic-skillpath
 covers: [REQ-21, REQ-22, REQ-23, REQ-24, REQ-25, REQ-26, REQ-27, REQ-28, REQ-29, REQ-49]
 okrs: []
 invariants: [INV-1, INV-2, INV-3, INV-4, INV-8, INV-9, INV-10]
-context: [_bmad-output/tech-evaluation-agent-library/tech-evaluation-agent-library.md, _bmad-output/ux-mockups-v2/EXPERIENCE.md, _bmad-output/ux-mockups-v2/mockups/06-step-check.html, _bmad-output/ux-mockups-v2/mockups/07-chat-states.html, .worklog/README.md, README.md]
+context: [_bmad-output/decision-record-leptos-frontend/decision-record-leptos-frontend.md, _bmad-output/tech-evaluation-agent-library/tech-evaluation-agent-library.md, _bmad-output/ux-mockups-v2/EXPERIENCE.md, _bmad-output/ux-mockups-v2/mockups/06-step-check.html, _bmad-output/ux-mockups-v2/mockups/07-chat-states.html, .worklog/README.md, README.md]
 after: [3]
 refined: true
 hitl: true
@@ -32,7 +32,7 @@ This is the riskiest path in the build: `ClaudeTutor` behind the existing `Tutor
 - **REQ-23 — Round timeout:** The Tutor shall apply a timeout to each tool round within the 20 s turn budget.
 - **REQ-23 — Pre-fetch fallback:** IF a tool round fails, THEN the Tutor shall pre-fetch the tool results for the intent.
 - **REQ-23 — Single-call fallback:** IF a tool round fails, THEN the Tutor shall make one structured call with the pre-fetched results.
-- **REQ-24 — Agent status:** WHILE the agent is offline or degraded, skillpath shall show an "Agent offline" chip in the top bar.
+- **REQ-24 — Agent status:** WHILE the agent is offline or degraded, skillpath shall show an "Agent offline" chip in story 7's top-bar chip slot.
 - **REQ-24 — Timeout fallback:** IF the agent does not answer within 20 s, THEN skillpath shall show the graph answer with an "Agent offline" notice.
 - **REQ-25 — Bad JSON repair:** IF an agent reply is malformed, THEN the Tutor shall retry once with a repair prompt.
 - **REQ-25 — Bad JSON fallback:** IF the repaired reply is still malformed, THEN skillpath shall show the graph answer with the could-not-read notice.
@@ -46,6 +46,9 @@ This is the riskiest path in the build: `ClaudeTutor` behind the existing `Tutor
 - **REQ-28 — Retry grading:** WHEN Sam presses retry grading, the Tutor shall grade the stored answer again.
 - **REQ-29 — Fault injection:** WHEN `AGENT_FAULT` is `timeout`, the Tutor shall raise the timeout failure without calling the API.
 - **REQ-29 — Bad JSON injection:** WHEN `AGENT_FAULT` is `badjson`, the Tutor shall raise the malformed-reply failure path.
+- **D1 — Server only:** `ClaudeTutor` and its reqwest client shall compile under the `ssr` feature, never into the WASM bundle.
+- **REQ-22 — Grade form:** The open-answer grade and retry grading shall run through server functions behind `ActionForm`s that work with JavaScript off.
+- **INV-10 — Clippy both targets:** `cargo clippy` shall report no warnings with `--features ssr` and with `--features hydrate --target wasm32-unknown-unknown`.
 - **INV-3 — Key read once:** skillpath shall read `ANTHROPIC_API_KEY` only at startup.
 - **INV-3 — Key never written:** skillpath shall never write `ANTHROPIC_API_KEY` to logs, the database or pages.
 - **INV-4 — No error page:** IF any agent call fails, THEN skillpath shall render the page with a labelled degraded state.
@@ -56,7 +59,7 @@ This is the riskiest path in the build: `ClaudeTutor` behind the existing `Tutor
 ## Invariants & Boundaries
 
 - Binding invariants: `INV-1` (agent never writes state), `INV-2` (planner owns the path), `INV-3` (no secrets), `INV-4` (no error page on agent failure), `INV-8` (README current), `INV-9` (decision trail), `INV-10` (idiomatic Rust)
-- Must not change: offline behaviour from story 3 when no key is set.
+- Must not change: offline behaviour from story 3 when no key is set; story 7's app shell and `ui` module (extend, do not fork).
 - Out: the chat panel, SSE streaming, proposal cards, slash commands (story 5).
 
 ## Verification
@@ -74,6 +77,8 @@ This is the riskiest path in the build: `ClaudeTutor` behind the existing `Tutor
 | REQ-28 | Grading fails | Answer stored pending review; retry grades it | Integration test |
 | INV-8 | `grep -n "(planned)" README.md` | No marker left on the agent feature or failure table | CLI |
 | INV-3 | `grep` logs and the database for the key value | No match | CLI |
+| INV-10, D1 server only | Both clippy commands | No warnings; the hydrate build has no reqwest or `ClaudeTutor` | CLI |
+| REQ-28 | JavaScript off; press Retry grading | Grade re-runs through the form post and redirect | Integration test |
 
 Handoff: story 5 renders this loop's tool rows, replies and proposals in the chat panel, including `graph_search` and `dry_run`.
 
@@ -82,13 +87,16 @@ Verify: with a key, a step shows an `agent` note; restart with `AGENT_FAULT=time
 ## References
 
 - parent — _bmad-output/epic-skillpath/epic-skillpath.md, section Requirements
+- decision — _bmad-output/decision-record-leptos-frontend/decision-record-leptos-frontend.md, section Decision
 - architecture — _bmad-output/tech-evaluation-agent-library/tech-evaluation-agent-library.md, sections Spike and verification (H1-H4) and Revision 2: agentic chat (H5)
 - design — _bmad-output/ux-mockups-v2/EXPERIENCE.md#agent-loop-and-tools, _bmad-output/ux-mockups-v2/EXPERIENCE.md#state-patterns
 - design — _bmad-output/ux-mockups-v2/mockups/06-step-check.html, _bmad-output/ux-mockups-v2/mockups/07-chat-states.html
 
 ## Notes
 
-- Decision: 2026-12-08: plan checkpoint proposed: a person reviews the build plan before coding, because the loop and the request shape are the highest delivery risk (Sofia, pending user approval).
+- Decision: 2026-12-08: no plan checkpoint; the user wants no approval stops in the overnight build, so the high-risk extra check below carries the risk (user; recorded in replan 2026-12-09).
+- Decision: 2026-12-09: re-sliced for the Leptos frontend: grade and retry forms are server functions behind `ActionForm`s; `ClaudeTutor` lives behind the `ssr` feature (replan).
 - High-risk extra check: before the web wiring, run the tech evaluation's spike (H1-H5) against the real API; if H5 fails in 60 minutes, ship the single-call fallback and do not switch to rig-core.
 - Person step: export `ANTHROPIC_API_KEY` in the shell for the live check; never put it in a file.
 - Open question: which Claude model id and Messages API request shape (tool use, structured output)? Verify against the current Claude API docs at build time and record the answer in the D4 entry.
+- Decision: 2026-12-09: if story 7's 01:30 CET gate fails, this story reverts to its 2026-12-08 askama wording in git history (replan).
