@@ -3,7 +3,7 @@ title: 'Sam keeps a profile and edits gaps in the browser'
 type: feature
 ticket: '2'
 created: '2026-12-08'
-status: blocked
+status: built
 baseline_revision: 'b030806b3b7d729a68b7cd0dbbeed075e211dd61'
 route: full
 route_source: auto
@@ -23,8 +23,6 @@ context:
   - README.md
 warnings: [oversized]
 deferred: []
-blocked_at: "2026-12-09"
-blocked_reason: "implementation verification failed: static/app.css not generated (permission policy denied running the Tailwind standalone binary bin/tailwindcss); REQ-48 width check and the D1/D5 commit are pending"
 ---
 
 <intent-contract>
