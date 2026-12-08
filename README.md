@@ -191,11 +191,11 @@ JavaScript off.
 | `src/gap.rs` | Gap computation, the head-start count and `PlanError` |
 | `src/path.rs` | Ordered steps, append-only `PathHistory`, `PathEdit`, dry runs and the version diff |
 | `src/progress.rs` | `Evidence`, derived `StepState` and the next step |
-| `src/db.rs` | `Db`: SQLite through sqlx with runtime queries; profiles, claimed skills, insert-only path version rows and the insert-only evidence log; seeds "Sam (demo)" |
+| `src/db.rs` | `Db`: SQLite through sqlx with runtime queries; profiles, claimed skills, insert-only path version rows, the insert-only evidence log (with the MC feedback and its source) and the insert-only `reviews` table of explanation grades; seeds "Sam (demo)" |
 | `src/agent/` | Server only. `mod.rs`: the `Tutor` trait and `OfflineTutor`; `claude.rs`: `ClaudeTutor`, the bounded loop, the fallbacks, the note cache and `AGENT_FAULT`; `tools.rs`: the read-only tools; `model.rs`: the Messages API types, `HttpModel` over reqwest, the redacting `ApiKey` and `ScriptedModel` for tests |
 | `src/app.rs` | The Leptos app: HTML shell, routes and the app shell (sidebar with the profile switcher, top bar with the status chip slot) |
 | `src/ui.rs` | Hand-ported shadcn components: Button, Badge, Card, Field, Alert, Sheet, CodeBlock and icons |
-| `src/web/` | Pages and server functions: `mod.rs` (state, router, cookie, version-conflict retry), `profile.rs` (profile form, validation, switcher), `gaps.rs` (head start, gap table, add and remove), `home.rs` (next step, head start, progress), `path.rs` (path map and step views), `check.rs` (step check and `submit_check`), `versions.rs` (version diff and carry-over) |
+| `src/web/` | Pages and server functions: `mod.rs` (state, router, cookie, version-conflict retry), `profile.rs` (profile form, validation, switcher), `gaps.rs` (head start, gap table, add and remove, "Skills for your goal" card), `home.rs` (next step, head start, progress), `path.rs` (path map and step views), `check.rs` (step check, `submit_check`, review block and `retry_review`), `versions.rs` (version diff and carry-over) |
 | `src/main.rs` | The server (`ssr` feature): loads `skills.json`, opens `skillpath.db`, reads `ANTHROPIC_API_KEY` and `AGENT_FAULT` once to pick the tutor, and listens on port 3000 |
 | `migrations/` | The SQLite schema (profiles, path versions, the evidence log with grade feedback, explanation reviews), embedded into the binary at compile time |
 | `static/` | `input.css` (shadcn tokens, light and dark) and the generated `app.css`, served by cargo-leptos |

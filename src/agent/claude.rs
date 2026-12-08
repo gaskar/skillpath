@@ -323,9 +323,11 @@ impl ClaudeTutor {
                 Request::new(system.clone(), messages.clone()).with_tools(tools.clone(), choice);
             let response = match self.call(&request, deadline).await {
                 Ok(response) => response,
-                Err(_) => {
+                Err(error) => {
+                    // Too little budget left for the fallback: keep the real error, so a late
+                    // 429 or 5xx still ends in the cache path rather than the timeout notice.
                     if deadline.saturating_duration_since(Instant::now()) < MIN_FALLBACK {
-                        return Err(AgentError::Timeout);
+                        return Err(error);
                     }
                     return self.single_call(intent, ctx, deadline).await;
                 }

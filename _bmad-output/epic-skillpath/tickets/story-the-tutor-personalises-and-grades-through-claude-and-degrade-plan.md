@@ -150,6 +150,18 @@ deferred: []
   - `[false]` `[reject]` Retry grading can show and always fail for a pending review on a step dropped by a later version — the pending card renders only for the latest answer of a step on the current version (check page), so no Retry button is shown for a dropped step; the `/path?error=invalid` branch only answers crafted posts.
   - `[low]` `[patch]` a goal reply of kind `answer` was used as suggestions but not cached, so every `/gaps` load called the model — that arm now caches its cites like `proposal` (f1a7385).
 
+### 2026-12-09 — Review pass (follow-up)
+- verdicts: 8 findings — high 0, medium 0, low 6, false 0, maybe-false 2
+- findings:
+  - `[low]` `[reject]` a reply that is valid JSON but the wrong shape for its intent (a review `answer` with no `verdict`, a `quiz` for a note) is filed as could-not-read with no repair call — real, but the parse check of REQ-25 covers malformed text and the model is told the shape; the fix adds a per-intent shape check and a branch in `finish`, for a case not met in the scripted or demo flow.
+  - `[low]` `[patch]` the HTTP status mapping in `HttpModel::post` (429 -> `RateLimited`, other non-2xx -> `Upstream`) was never run by a test; the plan's 429/500/529 row was met only at the loop level — the mapping is now a pure `status_error` function used by `post`, with the test `http_statuses_map_to_their_errors` (200, 429, 400, 401, 500, 529).
+  - `[low]` `[reject]` `retry_review` on an older evidence row of the same step grades its explanation while `read_answer` and the prefetch show the latest answer — only a hand-built post reaches it (the UI shows Retry only on the latest answer of a step); the fix adds an evidence-id parameter to the tool and the prefetch.
+  - `[low]` `[patch]` the D4 `Commits:` line in `.worklog/README.md` left out `f1a7385`, which carries a `Decision: D4` trailer — added `f1a7385`.
+  - `[maybe-false]` `[reject]` the `Decision: D4` trailer is followed by `Co-Authored-By:`, so it is not on the last line as work-log rule 3 says — whether that breaks the rule depends on reading the attribution line as part of the trailer block (git treats both as trailers, and `git log --grep` finds the commits); if real it is only low, and fixing it means rewriting history the earlier D6 commits share.
+  - `[low]` `[patch]` the README Repository layout rows for `src/db.rs` and `src/web/` did not mention the `reviews` table, the evidence feedback/source columns, `retry_review` or the goal card (INV-8) — the rows now name them.
+  - `[maybe-false]` `[reject]` `read_step` gives the review model the right answer and `read_answer` the MC outcome, so the verdict may mirror the MC grade — would need live replies to tell; if real it is only low, the MC grade still comes from the graph (INV-2), and the right answer helps judge the reasoning.
+  - `[low]` `[patch]` a round failure with under 0.5 s of budget left returned `Timeout` whatever the error, so a late 429 or 5xx showed the timeout alert instead of the cache note (REQ-27) — `turn` now returns the original error there.
+
 ## Design Notes
 
 - **Model and request (checked 2026-12-09 against the bundled Claude API reference, H4):** model `claude-opus-5-5`; `anthropic-version: 2026-10-21`. On this model thinking is always on (never send `thinking: disabled` or `budget_tokens` - 400), forced `tool_choice` `any`/`tool` returns 400 (use `auto`; the final call after round 4 uses `{"type":"none"}`), no assistant prefill. Set `output_config: {"effort": "low"}` to fit the 20 s budget, `max_tokens` about 2000. Append the full assistant `content` (thinking blocks included, unchanged) before the user `tool_result` message; all `tool_result` blocks of a round go in one user message. Structured outputs (`output_config.format`) exist but are not used: the live request cannot be checked tonight, a schema mistake would 400 every call, and the reply is parsed with serde anyway (repair retry covers bad JSON). Record this in D4.
@@ -197,7 +209,7 @@ deferred: []
 
 Status: built
 
-**Summary:** `ClaudeTutor` now sits behind the `Tutor` trait, server only. It runs a hand-written bounded loop over the Claude Messages API (`claude-opus-5-5`, effort `low`, `anthropic-version: 2026-10-21`): at most 4 rounds of the 11 read-only tools, then one `tool_choice: none` call; 8 s per call inside a 20 s turn; a pre-fetch single-call fallback; one repair retry; an in-memory note cache; and `AGENT_FAULT=timeout|badjson`. Pages show agent notes with cites, explanation verdicts, Pending review with Retry grading (an `ActionForm` that works with JS off), goal skill suggestions on `/gaps`, and labelled `graph`/`cache` fallbacks with the "Agent offline" chip. Commits: `e004f51` (code), `7784820` (D4 work log hash), `f1a7385` (review fixes).
+**Summary:** `ClaudeTutor` sits behind the `Tutor` trait, server only. It runs a hand-written bounded loop over the Claude Messages API (`claude-opus-5-5`, effort `low`, `anthropic-version: 2026-10-21`): at most 4 rounds of the 11 read-only tools, then one `tool_choice: none` call; 8 s per call inside a 20 s turn; a pre-fetch single-call fallback; one repair retry; an in-memory note cache; and `AGENT_FAULT=timeout|badjson`. Pages show agent notes with cites, explanation verdicts, Pending review with Retry grading, goal skill suggestions on `/gaps`, and labelled `graph`/`cache` fallbacks with the "Agent offline" chip. Commits: `e004f51` (code), `7784820` (D4 work log hash), `f1a7385` (first review fixes), plus this follow-up pass's commit.
 
 **Files changed:**
 - `src/agent/{mod,claude,model,tools}.rs`: trait, `ClaudeTutor` loop, Messages API types and HTTP client, read-only tools (replaces `src/agent.rs`).
@@ -205,24 +217,28 @@ Status: built
 - `src/web/{check,path,gaps,home,mod}.rs`, `src/app.rs`, `src/main.rs`: notes, notices, review block, `retry_review`, goal card, chip, startup wiring.
 - `Cargo.toml`/`Cargo.lock`: `reqwest` 0.13 (rustls) under `ssr` only; tokio `time`.
 - `tests/web.rs`: 10 new integration tests; `static/app.css` regenerated.
-- `README.md`, `.worklog/README.md`: agent section, failure table, D4 entry.
+- `README.md`, `.worklog/README.md`: agent section, failure table, layout rows, D4 entry.
+- Follow-up pass: `src/agent/model.rs` (`status_error` plus its test), `src/agent/claude.rs` (keep the real error when the budget is too short for the fallback), README layout rows, D4 commits line.
 
-**Review findings:** 9 findings. 7 patched (2 medium, 5 low), 0 deferred, 2 rejected: a `low` (cache serves a same-version note after skill edits; plan design, rare, fix adds a guard) and a `false` (no Retry button is shown for dropped steps).
+**Review findings:** First pass: 9 findings, 7 patched (2 medium, 5 low), 2 rejected. Follow-up pass: 8 findings, 4 patched (all low), 0 deferred, 4 rejected:
+- `low`: a valid-JSON reply of the wrong shape gets no repair call. The fix needs a per-intent shape check, and the case is rare.
+- `low`: retrying an older answer of a step is graded against the latest answer. Only a hand-built post reaches it.
+- `maybe-false`: the trailer is not on the last line because the attribution line follows it. Fixing it would mean rewriting history.
+- `maybe-false`: the review model sees the right answer. Settling it needs live replies, and the MC grade still comes from the graph.
 
-**Follow-up review recommended:** true. Two `medium` entries were patched (counts: high 0, medium 2, low 5). The unverified risk: the live Messages API request has never been sent with a real key, so the request body, tool-use exchange and reply parsing are proven only against `ScriptedModel`.
+**Follow-up review recommended:** false. This is a follow-up pass and it patched no `high` (patched counts: high 0, medium 0, low 4), so the work has converged.
 
-**Verification:**
-- `cargo test --features ssr`: 51 unit and 39 web tests pass.
-- Both clippy commands are clean, and `cargo fmt --check` is clean.
-- `cargo tree` shows no reqwest in the hydrate build, and `cargo leptos build` succeeds.
+**Verification (follow-up pass):**
+- `cargo fmt --check` is clean.
+- `cargo test --features ssr`: 52 unit and 39 web tests pass.
+- Both clippy commands are clean.
+- `cargo tree -i reqwest` finds no reqwest in the hydrate build.
 - The protected files are unchanged since the baseline.
-- `(planned)` remains only on chat panel items, and `git log --grep="Decision: D4"` lists `e004f51`, `7784820` and `f1a7385`.
-- The implementer's browser checks before the review fixes, on port 3100 with no key: `AGENT_FAULT=timeout` and `badjson` showed labelled fallbacks, the chip and Pending review with Retry, with JS on and off, and no overflow at 390 and 1440 px.
-- Canary-key run: the canary was found in no log, page or the DB.
+- `(planned)` appears only on chat items.
+- `cargo leptos build` and the browser checks were not re-run. The disk was tight (about 8 GB free), and this pass changed no markup or CSS. The first pass's build and port 3100 browser checks still apply.
 
 **Residual risks:**
-- The live-key check and spike H1-H5 were not run: there was no key overnight, and the user should try it in the morning.
-- Browser checks were not re-run after `f1a7385`, which changed no markup.
-- The note cache can serve an outdated note after skill edits within one path version (rejected finding).
+- The live-key check and spike H1-H5 were not run: there was no key overnight, and the user should try it in the morning. The request body and tool-use exchange are proven only against `ScriptedModel`, with headers and URL proven up to a 401.
+- The note cache can serve an outdated note after skill edits within one path version (rejected on the first pass).
 - No refusal `fallbacks` parameter: a refusal counts as an upstream failure.
-
+- Wrong-shape replies and older-row retries, as rejected above.

@@ -325,12 +325,8 @@ impl HttpModel {
                     AgentError::Upstream("network error".to_string())
                 }
             })?;
-        let status = reply.status();
-        if status.as_u16() == 429 {
-            return Err(AgentError::RateLimited);
-        }
-        if !status.is_success() {
-            return Err(AgentError::Upstream(format!("status {}", status.as_u16())));
+        if let Some(error) = status_error(reply.status().as_u16()) {
+            return Err(error);
         }
         reply.json::<Response>().await.map_err(|e| {
             if e.is_timeout() {
@@ -339,6 +335,15 @@ impl HttpModel {
                 AgentError::Upstream("unreadable body".to_string())
             }
         })
+    }
+}
+
+/// The error an HTTP status maps to: 429 is `RateLimited`, any other non-2xx is `Upstream`.
+fn status_error(status: u16) -> Option<AgentError> {
+    match status {
+        200..=299 => None,
+        429 => Some(AgentError::RateLimited),
+        _ => Some(AgentError::Upstream(format!("status {status}"))),
     }
 }
 
@@ -431,6 +436,18 @@ impl Model for ScriptedModel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn http_statuses_map_to_their_errors() {
+        assert!(status_error(200).is_none());
+        assert!(matches!(status_error(429), Some(AgentError::RateLimited)));
+        for status in [400, 401, 500, 529] {
+            assert!(matches!(
+                status_error(status),
+                Some(AgentError::Upstream(_))
+            ));
+        }
+    }
 
     #[test]
     fn the_key_never_prints() {
