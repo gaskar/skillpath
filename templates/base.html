@@ -1,0 +1,40 @@
+{%- import "ui/icon.html" as ui -%}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ shell.title }} - skillpath</title>
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/vendor/htmx.min.js" defer></script>
+</head>
+<body class="min-h-screen antialiased">
+<a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:text-sm focus:shadow">Skip to content</a>
+<div class="grid min-h-screen grid-cols-1 lg:grid-cols-[240px_minmax(0,1fr)]">
+  <aside class="hidden border-r bg-sidebar text-sidebar-foreground lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:overflow-y-auto">
+    <div class="flex h-14 shrink-0 items-center gap-2 px-4">
+      <a href="/profile" class="text-base font-bold tracking-tight text-foreground">skill<span class="text-primary">path</span></a>
+    </div>
+    {% include "ui/sidebar.html" %}
+  </aside>
+  <div class="min-w-0">
+    <header class="sticky top-0 z-10 flex h-14 items-center gap-3 border-b bg-background/95 px-4 lg:px-6">
+      <details class="group lg:hidden">
+        <summary class="inline-flex size-9 cursor-pointer list-none items-center justify-center rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label="Menu">{% call ui::icon("menu") %}{% endcall %}<span class="sr-only">Menu</span></summary>
+        <div class="absolute left-0 top-14 z-20 flex max-h-[calc(100vh-3.5rem)] w-72 max-w-[85vw] flex-col overflow-y-auto border-b border-r bg-sidebar pb-2 pt-3 text-sidebar-foreground shadow-lg">
+          {% include "ui/sidebar.html" %}
+        </div>
+      </details>
+      <a href="/profile" class="text-base font-bold tracking-tight lg:hidden">skill<span class="text-primary">path</span></a>
+      <nav aria-label="Breadcrumb" class="hidden text-sm text-muted-foreground md:block"><span>{{ shell.name }}</span> <span class="text-muted-foreground/60">/</span> <span class="font-medium text-foreground">{{ shell.title }}</span></nav>
+      <span class="ml-auto inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium">
+        {%- if shell.agent_on %}<span class="size-2 rounded-full bg-success" aria-hidden="true"></span>Agent on{% else %}<span class="size-2 rounded-full bg-muted-foreground" aria-hidden="true"></span>Offline mode{% endif -%}
+      </span>
+    </header>
+    <main id="main" class="mx-auto w-full max-w-3xl p-4 lg:p-8">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+</body>
+</html>

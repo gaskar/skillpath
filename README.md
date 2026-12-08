@@ -13,9 +13,16 @@ genuinely new ground.
 
 **Rust** (far tier from a TypeScript home stack).
 
+> Frontend change in progress: the UI is moving from server-rendered askama pages to
+> [Leptos](https://leptos.dev) 0.8 (Rust components, rendered on the server and hydrated in the
+> browser, built with `cargo-leptos`), so the whole codebase stays Rust. See the
+> [decision record](_bmad-output/decision-record-leptos-frontend/decision-record-leptos-frontend.md).
+> The list below describes what is in the repository today. The askama templates and htmx will be
+> replaced *(planned)*.
+
 - [axum](https://github.com/tokio-rs/axum) on tokio: web server, rendered on the server
 - [askama](https://github.com/askama-rs/askama): HTML templates checked at compile time
-- [sqlx](https://github.com/launchbadge/sqlx) with SQLite: storage, with queries checked at compile time
+- [sqlx](https://github.com/launchbadge/sqlx) with SQLite: storage. Queries are checked at runtime, so the build needs no database; migrations are embedded at compile time
 - serde and reqwest: the skill graph and LLM calls, including our own bounded tool loop for the Tutor chat
 - thiserror: typed errors
 - The [shadcn/ui](https://ui.shadcn.com) look, without React: shadcn's design tokens and component markup in askama templates, styled with the [Tailwind CSS standalone CLI](https://tailwindcss.com/blog/standalone-cli) (one binary, no Node)
@@ -32,7 +39,21 @@ You need a Rust toolchain (stable, edition 2024).
 cargo run
 ```
 
-Then open http://localhost:3000 *(planned)*. The layout is desktop-first and still works on a phone.
+Then open http://localhost:3000. The server listens on port 3000 and prints the URL when it
+is ready. The layout is desktop-first and still works on a phone.
+
+The data lives in `skillpath.db`, a SQLite file created in the working directory on the first
+run and seeded with one demo profile, "Sam (demo)" (TypeScript developer, goal Stack: Rust).
+The file is git-ignored; delete it to reset.
+
+`static/vendor/htmx.min.js` is committed. The stylesheet `static/app.css` is not generated yet, so
+the pages currently render unstyled *(planned: styling lands with the Leptos frontend)*. To build the CSS after changing a template, download the
+[Tailwind CSS v3.4.17 standalone CLI](https://github.com/tailwindlabs/tailwindcss/releases/tag/v3.4.17)
+for your platform to `bin/tailwindcss` (git-ignored) and run:
+
+```sh
+bin/tailwindcss -c tailwind.config.js -i static/input.css -o static/app.css --minify
+```
 
 With no settings at all, the app runs in **offline mode**. Gap analysis, the learning path
 and progress all work from the skill graph alone. The LLM is optional.
@@ -54,8 +75,10 @@ Never commit a key or a `.env` file.
 | Progress check | Progress is recomputed from your evidence log every time. The home screen shows the next step. Changing the goal or the gaps creates a new path version, shown as a diff of kept, dropped and inserted steps. | `/`, `/path/versions` | `progress`, `path` |
 | Agent feature | **The Tutor**, a chat panel that plans with you. Whatever you have selected goes along with your message. The agent reads your profile and the graph through read-only tools. Every reply is a cited answer, a quick quiz, or a proposed path change previewed as a diff, which only applies when you accept it and creates a new path version. It also writes "why this differs for you" notes and grades open answers. There is a Cmd+K palette and slash commands (`/goal`, `/skip`, `/explain`, `/quiz`). Every piece of content is labelled with its source: graph, agent or cache. | chat panel, `/palette`, `/chat/stream` | `agent`, `web` |
 
-The routes are the target layout *(planned)*. The pure planner modules (`graph`, `transfer`,
-`profile`, `gap`, `path`, `progress`) are built; `agent` and `web` are *(planned)*.
+`/profile` (with the profile switcher and `/profile/new`) and `/gaps` are built. The other
+routes are the target layout *(planned)*. The pure planner modules (`graph`, `transfer`,
+`profile`, `gap`, `path`, `progress`) and the `db` and `web` adapters are built; `agent` is
+*(planned)*.
 
 ## Agent feature and what happens when the LLM fails
 
@@ -97,20 +120,40 @@ The pure planner core has unit tests in each module:
 | `path` | Prerequisite ordering, stable ties, cycle detection, step citations, append-only versions, the kept/dropped/inserted diff, dry runs |
 | `progress` | Step states derived from the evidence log, skipped steps naming the known skill, carry-over to a new version, the next step |
 
+`tests/web.rs` drives the axum router in process (`tower::ServiceExt::oneshot`) against a
+temporary SQLite file:
+
+| Area | What the tests cover |
+|---|---|
+| Startup | Every page returns 200 with no API key and shows "Offline mode"; with the flag on it shows "Agent on"; htmx is loaded with `defer` |
+| Profiles | The seed runs once on an empty database; creating a profile stores path v1 and selects it; the switcher cookie, with fallback to the first profile; reopening the same file keeps profiles, skills, goals and versions |
+| Profile form | Role, Project and Stack goals round-trip; 422 with the message under the field and every value kept for bad years, a missing level, an unknown or duplicate skill, an empty name or goal, a long note; an unchanged goal appends no version; a goal change appends v(n+1) |
+| Gaps | The head start appears before the gap table (0 of 0 with "Add gaps by hand." when the goal has no graph node); removing and adding a gap append a version; a missing, duplicate or unknown gap shows an error alert and appends nothing; unknown flash codes are never echoed |
+
+Every `POST` test asserts `303 See Other` and its `Location`, because every action works with
+JavaScript off.
+
 `OfflineTutor` and `AGENT_FAULT` will drive the tests for failures *(planned)*.
 
 ## Repository layout
 
 | Path | Contents |
 |---|---|
-| `src/lib.rs` | The planner library: a pure core with no web, database or LLM code |
+| `src/lib.rs` | The library root: the pure planner core (no web, database or LLM code) plus the `db` and `web` adapters |
 | `src/graph.rs` | `SkillGraph`: loads `skills.json` read-only and grafts the Rust node (id 5000, related to C++ and Golang) |
 | `src/transfer.rs` | The static TypeScript-to-Rust transfer table: 16 concepts with kind, anchor, snippets, check question and link |
 | `src/profile.rs` | `Profile`, `ClaimedSkill`, `Level` (1 to 5) and `Goal` |
 | `src/gap.rs` | Gap computation, the head-start count and `PlanError` |
 | `src/path.rs` | Ordered steps, append-only `PathHistory`, `PathEdit`, dry runs and the version diff |
 | `src/progress.rs` | `Evidence`, derived `StepState` and the next step |
-| `src/main.rs` | A thin binary that loads the graph and prints a summary (the web server comes later) |
+| `src/db.rs` | `Db`: SQLite through sqlx with runtime queries; profiles, claimed skills and insert-only path version rows; seeds "Sam (demo)" |
+| `src/web/` | The axum adapter: `mod.rs` (state, router, shell, errors), `profile.rs` (profile form, validation, switcher), `gaps.rs` (head start, gap table, add and remove) |
+| `src/main.rs` | The server: loads `skills.json`, opens `skillpath.db`, checks only whether `ANTHROPIC_API_KEY` is set, and listens on port 3000 |
+| `migrations/` | The SQLite schema, embedded into the binary at compile time |
+| `templates/` | askama pages (`base.html`, `profile.html`, `gaps.html`, `error.html`) and the `ui/` macros for buttons, badges, cards, fields, alerts, icons and the sidebar |
+| `static/` | `input.css` (shadcn tokens, light and dark), the generated `app.css`, and `vendor/htmx.min.js` (htmx 2.0.11) |
+| `tailwind.config.js` | Tailwind v3 config for the standalone CLI: colours mapped to the shadcn CSS variables |
+| `tests/web.rs` | Integration tests for the web routes and storage |
 | `skills.json` | The skill graph supplied with the challenge |
 | `STACK_TIERS.md` | The stack tiers table from the challenge |
 | `docs/CHALLENGE.md` | The original challenge brief and rules |

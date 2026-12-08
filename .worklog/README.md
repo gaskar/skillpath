@@ -36,7 +36,7 @@ The first command should list the commits for that decision. The second should s
 | | |
 |---|---|
 | Stack you built in | Rust |
-| Interface (API, CLI, UI, other) | Web UI, rendered on the server (planned) |
+| Interface (API, CLI, UI, other) | Web UI, rendered on the server |
 | Coding agent(s) and model(s) | Claude Code with Claude Opus 5.5, driven by BMad |
 | LLM used in the agent feature | Claude via the Messages API (planned) |
 | Extensions built, if any | None yet |
@@ -79,6 +79,18 @@ Copy the block below once per decision.
 - **Why:** the provided data stays byte-identical, and the graft is one documented place in `graph.rs`. A parent edge to C++ or Golang would have made those languages gaps for every Rust learner, which is wrong for a TypeScript developer.
 - **Agent's role:** the open question from planning (which edges connect Rust) was settled in the story plan as root plus related links; the agent implemented it and the file-hash test.
 - **Commits:** `547497b`
+- **Looking back:** *(to fill in at the end)*
+
+### D5. SQLite through sqlx, with runtime queries and append-only version rows
+
+- **When:** day 1
+- **Area:** data
+- **Context:** profiles, goals and path versions must survive a restart, and a fresh clone must build and run with no database setup.
+- **Options considered:** JSON files on disk; SQLite through sqlx with compile-time checked `query!` macros (needs `DATABASE_URL` or committed offline data); SQLite through sqlx with runtime `query`/`query_as`; Postgres.
+- **Choice:** one SQLite file, `skillpath.db`, opened with `mode=rwc`. Migrations are embedded with `sqlx::migrate!()`; queries are runtime-checked. A path version is stored as `(profile_id, number, goal, gaps)` with goal and gaps as serde JSON, and rebuilt with `PathVersion::build`. Version rows are insert-only. An empty database is seeded with "Sam (demo)" and path v1. Gap edits and goal changes append a version; skill edits and a save with an unchanged goal do not.
+- **Why:** zero setup and a clone builds with no `DATABASE_URL`. Storing only the inputs to the deterministic builder keeps rows small and the history honest. Trade-off: SQL typos surface in tests rather than at compile time, so every query is covered by `tests/web.rs`.
+- **Agent's role:** the agent wrote the schema, `Db` and the restart test from the plan, which fixed runtime queries and the append-only rule, and settled story 1's deferred question (an unchanged goal appends nothing).
+- **Commits:** *(this story's commit, filled in after it lands)*
 - **Looking back:** *(to fill in at the end)*
 
 ### D6. Versioned path with a rebase diff and progress derived from evidence

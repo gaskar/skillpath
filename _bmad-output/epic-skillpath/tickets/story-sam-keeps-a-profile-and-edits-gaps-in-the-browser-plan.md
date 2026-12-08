@@ -3,7 +3,7 @@ title: 'Sam keeps a profile and edits gaps in the browser'
 type: feature
 ticket: '2'
 created: '2026-12-08'
-status: ready-for-dev
+status: blocked
 baseline_revision: 'b030806b3b7d729a68b7cd0dbbeed075e211dd61'
 route: full
 route_source: auto
@@ -23,6 +23,8 @@ context:
   - README.md
 warnings: [oversized]
 deferred: []
+blocked_at: "2026-12-09"
+blocked_reason: "implementation verification failed: static/app.css not generated (permission policy denied running the Tailwind standalone binary bin/tailwindcss); REQ-48 width check and the D1/D5 commit are pending"
 ---
 
 <intent-contract>
@@ -147,6 +149,9 @@ deferred: []
 
 ## Implementation Notes
 
+- `static/app.css` is not generated yet: the Tailwind v3.4.17 binary is downloaded to `bin/tailwindcss`, but running it was blocked by the agent permission policy. Pending: `chmod +x bin/tailwindcss && bin/tailwindcss -c tailwind.config.js -i static/input.css -o static/app.css --minify`, then the REQ-48 screenshot check and the D1/D5 commit.
+- Gap rows and the head start follow the mockup minus the Tutor items; the kind filter tabs and "Removed by you / Restore" row of 03-gaps are not built (not in the task list).
+
 ## Plan Change Log
 
 ## Review Triage Log
@@ -173,3 +178,12 @@ deferred: []
 
 **Manual checks:**
 - Headless Chrome screenshots of `/profile` and `/gaps` at `--window-size=390,844` and `1440,900`: expected no clipped content and no horizontal scrollbar. Also compare `document.documentElement.scrollWidth <= innerWidth` through `--dump-dom` of a page script or the browser tools, when available.
+
+## Auto Run Result
+
+Status: blocked
+Blocking condition: implementation verification failed: static/app.css not generated (permission policy denied running the Tailwind standalone binary bin/tailwindcss); REQ-48 width check and the D1/D5 commit are pending
+
+- Implementation is in the working tree, uncommitted. The implementer reports `cargo test` passing (31 unit + 15 in `tests/web.rs`), clippy clean, the core files unchanged against the baseline, no `(planned)` hits for the port, `/profile` or `/gaps`, and the INV-3 canary check passing.
+- To resume, with user approval: `chmod +x bin/tailwindcss && bin/tailwindcss -c tailwind.config.js -i static/input.css -o static/app.css --minify`, then run the 390/1440 px width check, commit with `Decision: D1` / `Decision: D5` trailers, fill in the worklog Commits fields, and re-run this build so review (step 4) happens.
+- Review (step 4) has not run.

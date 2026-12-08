@@ -1,0 +1,23 @@
+{#- shadcn Badge. Variants: outline, primary, success, warning, info, destructive.
+    Kind badges pass shape = "full". The text is the caller body. -#}
+{% macro badge(variant = "outline", shape = "md") -%}
+<span class="inline-flex items-center gap-1 whitespace-nowrap border px-2 py-0.5 text-xs font-semibold
+{%- if shape == "full" %} rounded-full{% else %} rounded-md{% endif %}
+{%- if variant == "primary" %} border-primary/30 bg-primary/10 text-primary
+{%- elif variant == "success" %} border-transparent bg-success-muted text-success
+{%- elif variant == "warning" %} border-transparent bg-warning-muted text-warning
+{%- elif variant == "info" %} border-transparent bg-info-muted text-info
+{%- elif variant == "destructive" %} border-transparent bg-destructive text-destructive-foreground
+{%- else %} text-foreground
+{%- endif %}">{{ caller() }}</span>
+{%- endmacro %}
+
+{#- Source badge: every generated block says where it came from. -#}
+{% macro source(name) -%}
+<span class="inline-flex items-center gap-1 rounded-sm border px-1.5 font-mono text-[11px] font-semibold leading-[18px] text-muted-foreground"><span class="font-normal">source:</span>{{ name }}</span>
+{%- endmacro %}
+
+{#- Node chip: a dashed mono chip naming a graph node or concept. -#}
+{% macro node(text) -%}
+<span class="inline-flex items-center gap-1 whitespace-nowrap rounded-sm border border-dashed px-1.5 font-mono text-[11px] leading-[18px] text-muted-foreground">{{ text }}</span>
+{%- endmacro %}

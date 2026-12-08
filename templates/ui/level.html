@@ -1,0 +1,9 @@
+{#- Toggle group for a skill level, 1 to 5, as radio inputs. Expects `row` and `levels`. -#}
+<div role="radiogroup" aria-label="Level for {{ row.name }}"{% if row.level_error.is_some() %} aria-invalid="true" aria-describedby="{{ row.field("level") }}-error"{% endif %} class="inline-flex divide-x overflow-hidden rounded-md border shadow-sm{% if row.level_error.is_some() %} border-destructive{% endif %}">
+  {%- for n in levels %}
+  <label class="flex size-8 cursor-pointer items-center justify-center text-sm hover:bg-accent has-[:checked]:bg-primary has-[:checked]:font-semibold has-[:checked]:text-primary-foreground has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-ring">
+    <input type="radio" class="sr-only" name="{{ row.field("level") }}" value="{{ n }}"{% if row.level_is(n) %} checked{% endif %}>{{ n }}
+  </label>
+  {%- endfor %}
+</div>
+{%- if let Some(message) = row.level_error %}<p id="{{ row.field("level") }}-error" class="mt-1 text-xs text-destructive">{{ message }}</p>{% endif %}
