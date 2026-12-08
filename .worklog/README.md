@@ -66,7 +66,7 @@ Copy the block below once per decision.
 - **Choice:** a pure Rust planner core (`graph`, `transfer`, `profile`, `gap`, `path`, `progress`) with no web, database or LLM code. Gaps and steps come only from the graph and a static TypeScript-to-Rust table of 16 concepts written as Rust code.
 - **Why:** deterministic output is testable, works offline and can't hallucinate a skill. The table can't fail at runtime because it is compiled in. Trade-off: the table is hand-written, so coverage is limited to what we wrote.
 - **Agent's role:** the agent wrote the core and its unit tests from the approved story plan, which fixed the boundaries (no web, DB or LLM in this layer) and the "known at level 3" threshold.
-- **Commits:** the planner core commit, `git log --grep="Decision: D2"`
+- **Commits:** `547497b`
 - **Looking back:** *(to fill in at the end)*
 
 ### D3. Graft a Rust node onto the skill graph at load time
@@ -78,7 +78,7 @@ Copy the block below once per decision.
 - **Choice:** graft `Rust` in memory with id 5000 (outside the file's range, max 1628) as a root with no parent. It gets informational `related` links to C++ (90) and Golang (52), not prerequisite edges. The Rust concepts live in the transfer table, not as graph ancestors, so for Stack: Rust the gaps are the Rust node plus every transfer concept. A test hashes the file before and after loading.
 - **Why:** the provided data stays byte-identical, and the graft is one documented place in `graph.rs`. A parent edge to C++ or Golang would have made those languages gaps for every Rust learner, which is wrong for a TypeScript developer.
 - **Agent's role:** the open question from planning (which edges connect Rust) was settled in the story plan as root plus related links; the agent implemented it and the file-hash test.
-- **Commits:** the planner core commit, `git log --grep="Decision: D3"`
+- **Commits:** `547497b`
 - **Looking back:** *(to fill in at the end)*
 
 ### D6. Versioned path with a rebase diff and progress derived from evidence
@@ -89,8 +89,8 @@ Copy the block below once per decision.
 - **Options considered:** mutate one path in place and copy step states across; keep append-only path versions and derive step states from an evidence log on every read.
 - **Choice:** `PathHistory` is an append-only list of `PathVersion`s. `apply(edit)` returns a new version, and `dry_run(edit)` returns a kept/dropped/inserted diff without creating one. Evidence is keyed by a stable `StepKey` plus the version it was recorded in; states for version n count evidence from versions up to n.
 - **Why:** carry-over needs no copying, earlier versions never change, and the same `PathEdit` serves forms and Tutor proposals. Trade-off: states are recomputed on every render, which is cheap at this size.
-- **Agent's role:** the agent implemented versions, diff and derived states from the plan. Following the plan's edge-case matrix, only `Transfers` concepts with a known anchor are skipped, so false friends are always taught.
-- **Commits:** the planner core commit, `git log --grep="Decision: D6"`
+- **Agent's role:** the agent implemented versions, diff and derived states from the plan. Which steps to skip was a product call made during the build: a false friend is not "known" even when its TypeScript anchor is, so only `Transfers` concepts with a known anchor are skipped.
+- **Commits:** `547497b`
 - **Looking back:** *(to fill in at the end)*
 
 ---

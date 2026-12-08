@@ -199,6 +199,47 @@ mod tests {
     }
 
     #[test]
+    fn carry_over_across_a_path_change_with_dropped_and_inserted_steps() {
+        let g = graph();
+        let profile = sam();
+        let mut history = PathHistory::new(&g, &profile).expect("history");
+        let mut log: Vec<Evidence> = ["enums", "ownership", "macros"]
+            .iter()
+            .map(|k| evidence(1, k, Outcome::Correct))
+            .collect();
+        history
+            .apply(&g, &profile, &PathEdit::RemoveGap(Gap::Concept("macros")))
+            .expect("remove");
+        let golang = StepKey::from(Gap::Skill(SkillId::GOLANG));
+        let v3 = history
+            .apply(&g, &profile, &PathEdit::AddGap(Gap::Skill(SkillId::GOLANG)))
+            .expect("add")
+            .clone();
+        let d = crate::path::diff(history.get(1).expect("v1"), &v3);
+        assert_eq!(d.count(crate::path::Change::Dropped), 1);
+        assert_eq!(d.count(crate::path::Change::Inserted), 1);
+
+        let states = derive_states(&v3, &profile, &log);
+        assert_eq!(state(&states, &key("enums")), &StepState::Done);
+        assert_eq!(state(&states, &key("ownership")), &StepState::Done);
+        assert!(
+            v3.step(&key("macros")).is_none(),
+            "dropped step has no state"
+        );
+        assert_eq!(state(&states, &golang), &StepState::Todo);
+        assert_eq!(state(&states, &key("borrowing")), &StepState::Todo);
+
+        // New evidence recorded in v3 recomputes v3 but leaves v1 as it was.
+        log.push(evidence(3, "borrowing", Outcome::Correct));
+        let states = derive_states(&v3, &profile, &log);
+        assert_eq!(state(&states, &key("borrowing")), &StepState::Done);
+        let v1 = history.get(1).expect("v1");
+        let v1_states = derive_states(v1, &profile, &log);
+        assert_eq!(state(&v1_states, &key("borrowing")), &StepState::Todo);
+        assert_eq!(state(&v1_states, &key("macros")), &StepState::Done);
+    }
+
+    #[test]
     fn next_step_is_first_todo() {
         let g = graph();
         let profile = sam();

@@ -75,11 +75,8 @@ impl Step {
             Gap::Concept(key) => {
                 let concept =
                     transfer::concept(key).ok_or_else(|| PlanError::UnknownConcept(key.into()))?;
-                let after = concept
-                    .prerequisites
-                    .iter()
-                    .map(|p| Gap::Concept(p))
-                    .filter(|g| gaps.contains(g))
+                let after = present_prerequisites(concept, gaps)
+                    .into_iter()
                     .map(StepKey::from)
                     .collect();
                 Ok(Step {
@@ -103,6 +100,28 @@ impl Step {
     pub fn question(&self) -> Option<&'static str> {
         self.concept.map(|c| c.question)
     }
+}
+
+/// The nearest prerequisites of `concept` present in `gaps`: a prerequisite missing from
+/// the gaps is resolved through its own prerequisites, so chains survive a removed gap.
+fn present_prerequisites(concept: &Concept, gaps: &[Gap]) -> Vec<Gap> {
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    let mut stack: Vec<&'static str> = concept.prerequisites.iter().rev().copied().collect();
+    while let Some(key) = stack.pop() {
+        if !seen.insert(key) {
+            continue;
+        }
+        let gap = Gap::Concept(key);
+        if gaps.contains(&gap) {
+            if !out.contains(&gap) {
+                out.push(gap);
+            }
+        } else if let Some(missing) = transfer::concept(key) {
+            stack.extend(missing.prerequisites.iter().rev().copied());
+        }
+    }
+    out
 }
 
 /// Orders steps so that every step follows the steps in its `after` list (Kahn's
@@ -598,6 +617,18 @@ mod tests {
             )
             .expect("remove");
         let lifetimes = v2.step(&key(Gap::Concept("lifetimes"))).expect("lifetimes");
-        assert_eq!(lifetimes.after, vec![key(Gap::Concept("generics"))]);
+        assert_eq!(
+            lifetimes.after,
+            vec![
+                key(Gap::Concept("ownership")),
+                key(Gap::Concept("generics"))
+            ]
+        );
+        let closures = v2.step(&key(Gap::Concept("closures"))).expect("closures");
+        assert_eq!(closures.after, vec![key(Gap::Concept("ownership"))]);
+        assert!(
+            position(v2, &key(Gap::Concept("ownership")))
+                < position(v2, &key(Gap::Concept("closures")))
+        );
     }
 }

@@ -243,25 +243,6 @@ pub static TABLE: &[Concept] = &[
         link: "https://doc.rust-lang.org/book/ch13-01-closures.html",
     },
     Concept {
-        key: "iterators",
-        title: "Array methods become iterator adapters",
-        kind: GapKind::Transfers,
-        anchor: Some(SkillId::JAVASCRIPT),
-        difference: "`map` and `filter` are lazy and do nothing until consumed, for example by `collect()`.",
-        ts_snippet: "const doubled = xs.map((x) => x * 2);",
-        rust_snippet: "let doubled: Vec<i32> = xs.iter().map(|x| x * 2).collect();",
-        prerequisites: &["closures", "traits"],
-        question: "What is `doubled` after `let doubled = v.iter().map(|x| x * 2);`?",
-        options: &[
-            "A Vec<i32>",
-            "An array",
-            "A Promise",
-            "A lazy iterator: nothing runs until it is consumed",
-        ],
-        answer: 3,
-        link: "https://doc.rust-lang.org/book/ch13-02-iterators.html",
-    },
-    Concept {
         key: "traits",
         title: "Interfaces versus traits",
         kind: GapKind::FalseFriend,
@@ -279,6 +260,25 @@ pub static TABLE: &[Concept] = &[
         ],
         answer: 1,
         link: "https://doc.rust-lang.org/book/ch10-02-traits.html",
+    },
+    Concept {
+        key: "iterators",
+        title: "Array methods become iterator adapters",
+        kind: GapKind::Transfers,
+        anchor: Some(SkillId::JAVASCRIPT),
+        difference: "`map` and `filter` are lazy and do nothing until consumed, for example by `collect()`.",
+        ts_snippet: "const doubled = xs.map((x) => x * 2);",
+        rust_snippet: "let doubled: Vec<i32> = xs.iter().map(|x| x * 2).collect();",
+        prerequisites: &["closures", "traits"],
+        question: "What is `doubled` after `let doubled = v.iter().map(|x| x * 2);`?",
+        options: &[
+            "A Vec<i32>",
+            "An array",
+            "A Promise",
+            "A lazy iterator: nothing runs until it is consumed",
+        ],
+        answer: 3,
+        link: "https://doc.rust-lang.org/book/ch13-02-iterators.html",
     },
     Concept {
         key: "lifetimes",
@@ -390,11 +390,16 @@ mod tests {
                 assert!(c.anchor.is_some(), "{} needs a TS anchor", c.key);
             }
         }
-        for c in TABLE {
+        for (i, c) in TABLE.iter().enumerate() {
             for p in c.prerequisites {
                 assert!(
                     concept(p).is_some(),
                     "{} names unknown prerequisite {p}",
+                    c.key
+                );
+                assert!(
+                    position(p) < Some(i),
+                    "{} comes before its prerequisite {p}",
                     c.key
                 );
             }
