@@ -54,7 +54,7 @@ Copy the block below once per decision.
 - **Choice:** Leptos 0.8 SSR with hydration on axum, built by cargo-leptos 0.3.13, one crate with `ssr` and `hydrate` features (sqlx and `Db` only under `ssr`). Every state change is a server function behind an `ActionForm` (`save_profile`, `create_profile`, `select_profile`, `add_gap`, `remove_gap`) that redirects to a page showing the change. The shadcn look is a hand-ported Rust `ui` module styled by the Tailwind standalone CLI; the generated `static/app.css` is committed and served through cargo-leptos `style-file`.
 - **Why:** it is the only Leptos shape that keeps INV-5: the server renders full HTML and forms post as plain forms without JS, and the WASM bundle only enhances them. CSR leaves a blank page with JS off; islands had more unknowns overnight. Trade-offs: two builds per change, `cargo run` alone no longer builds the client (the run command is `cargo leptos serve` after two install commands), and hydration mismatches are a new class of bug.
 - **Agent's role:** the agent ported story 2's pages and tests to Leptos behind a 60-minute fallback gate (passed after about 20 minutes: `/profile` served from the shared `Db`, one `ActionForm` saving with JS off and on). It chose an opaque server-side stash so a rejected form keeps its values and field errors after a plain-form redirect, and added one retry on a path-version number conflict. I set the gate, the pinned versions and the rule that story 2's `Db`, validation messages and flash codes stay unchanged.
-- **Commits:** `77c0ca1`
+- **Commits:** `77c0ca1`, `96a2649`
 - **Looking back:** *(to fill in at the end)*
 
 ### D2. Graph-first deterministic planner, with the LLM as enrichment only

@@ -253,7 +253,7 @@ fn Sidebar(data: ShellData, nav: Nav) -> impl IntoView {
                     <span class="sr-only">"Switch profile"</span>
                     <select
                         name="profile"
-                        class="flex h-8 w-full rounded-md border border-input bg-background px-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        class="flex h-8 max-lg:h-11 w-full rounded-md border border-input bg-background px-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                         {options}
                     </select>

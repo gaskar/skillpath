@@ -120,10 +120,12 @@ pub mod server {
         keys: RandomState,
     }
 
-    /// A rejected form: which page it came from and the raw posted pairs.
+    /// A rejected form: which page it came from, the profile an edit form was posted for
+    /// (`None` for a new-profile form), and the raw posted pairs.
     #[derive(Debug, Clone, PartialEq, Eq)]
     pub struct StashedForm {
         pub is_new: bool,
+        pub profile: Option<ProfileId>,
         pub pairs: Vec<(String, String)>,
     }
 

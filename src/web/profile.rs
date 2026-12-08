@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 use super::{Flash, created_alert};
 use crate::app::{Actions, Nav, Shell};
 use crate::ui::{
-    Alert, Button, ButtonSize, ButtonVariant, Card, CardHeader, FieldMessage, Icon, LinkButton,
-    TextField, select_classes,
+    Alert, Button, ButtonSize, ButtonVariant, Card, CardHeader, Field, FieldMessage, Icon,
+    LinkButton, select_classes,
 };
 
 #[cfg(feature = "ssr")]
@@ -384,21 +384,26 @@ pub async fn profile_page(
     use super::server::{AppError, internal, selected, state};
     async {
         let state = state()?;
+        let sel = if is_new {
+            None
+        } else {
+            Some(selected(&state).await?)
+        };
+        // An edit form only comes back for the profile it was posted for.
         let rejected = invalid
             .and_then(|id| state.stash.get(id))
-            .filter(|stashed| stashed.is_new == is_new);
-        let form = match rejected {
-            Some(stashed) => {
+            .filter(|stashed| {
+                stashed.is_new == is_new && stashed.profile == sel.as_ref().map(|s| s.id)
+            });
+        let form = match (rejected, sel) {
+            (Some(stashed), _) => {
                 let mut form = ProfileForm::parse(&state.graph, stashed.pairs);
                 // Re-running validation restores the field errors on the kept values.
                 let _profile = form.validate(&state.graph);
                 form
             }
-            None if is_new => ProfileForm::blank(),
-            None => {
-                let sel = selected(&state).await?;
-                ProfileForm::from_profile(&state.graph, &sel.profile)
-            }
+            (None, Some(sel)) => ProfileForm::from_profile(&state.graph, &sel.profile),
+            (None, None) => ProfileForm::blank(),
         };
         let mut skills: Vec<SkillOption> = state
             .graph
@@ -432,6 +437,7 @@ pub async fn save_profile(
         let Some(profile) = parsed.validate(&state.graph) else {
             let id = state.stash.put(StashedForm {
                 is_new: false,
+                profile: Some(sel.id),
                 pairs,
             });
             return Ok(format!("/profile?invalid={id}"));
@@ -478,6 +484,7 @@ pub async fn create_profile(
         let Some(profile) = parsed.validate(&state.graph) else {
             let id = state.stash.put(StashedForm {
                 is_new: true,
+                profile: None,
                 pairs,
             });
             return Ok(format!("/profile/new?invalid={id}"));
@@ -718,12 +725,10 @@ fn ProfileFields(form: ProfileForm, skills: Vec<SkillOption>, is_new: bool) -> i
                     <p class="text-sm text-muted-foreground">"Shown in the profile switcher."</p>
                 </div>
                 <div class="max-w-sm">
-                    <TextField
+                    <Field
                         id="name".to_string()
                         value=form.name
-                        label="Profile name".to_string()
                         error=form.name_error.map(FieldError::message)
-                        maxlength="60"
                     />
                 </div>
             </div>
@@ -749,13 +754,11 @@ fn ProfileFields(form: ProfileForm, skills: Vec<SkillOption>, is_new: bool) -> i
                         <label for="goal_text" class="mb-1 block text-xs font-medium text-muted-foreground">
                             "Role or project (for Role and Project)"
                         </label>
-                        <TextField
+                        <Field
                             id="goal_text".to_string()
                             value=form.goal_text
-                            label="Role or project goal".to_string()
                             error=text_error.map(FieldError::message)
                             placeholder="Backend developer, or an axum API"
-                            maxlength="100"
                         />
                     </div>
                     <div class="min-w-0">
@@ -829,23 +832,22 @@ fn ProfileFields(form: ProfileForm, skills: Vec<SkillOption>, is_new: bool) -> i
                                 <LevelGroup row=new_row.clone()/>
                             </td>
                             <td class="w-24 px-2 py-3 align-top">
-                                <TextField
+                                <Field
                                     id="new_years".to_string()
                                     value=new_row.years.clone()
-                                    label="Years with the new skill".to_string()
+                                    label=Some("Years with the new skill".to_string())
                                     error=new_row.years_error.map(FieldError::message)
                                     placeholder="0"
                                     inputmode="numeric"
                                 />
                             </td>
                             <td class="px-2 py-3 align-top">
-                                <TextField
+                                <Field
                                     id="new_note".to_string()
                                     value=new_row.note.clone()
-                                    label="How I know the new skill".to_string()
+                                    label=Some("How I know the new skill".to_string())
                                     error=new_row.note_error.map(FieldError::message)
                                     placeholder="How I know it (optional)"
-                                    maxlength="200"
                                 />
                             </td>
                             <td class="px-4 py-3"></td>
@@ -881,26 +883,25 @@ fn SkillRowView(row: SkillRow) -> impl IntoView {
                 <LevelGroup row=row.clone()/>
             </td>
             <td class="w-24 px-2 py-3 align-top">
-                <TextField
+                <Field
                     id=years_id
                     value=row.years.clone()
-                    label=format!("Years with {}", row.name)
+                    label=Some(format!("Years with {}", row.name))
                     error=row.years_error.map(FieldError::message)
                     inputmode="numeric"
                 />
             </td>
             <td class="px-2 py-3 align-top">
-                <TextField
+                <Field
                     id=note_id
                     value=row.note.clone()
-                    label=format!("How I know {}", row.name)
+                    label=Some(format!("How I know {}", row.name))
                     error=row.note_error.map(FieldError::message)
                     placeholder="How I know it (optional)"
-                    maxlength="200"
                 />
             </td>
             <td class="px-4 py-3 text-right align-top">
-                <label class="inline-flex h-9 cursor-pointer items-center gap-2 rounded-md px-2 text-xs font-medium hover:bg-accent has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:checked]:text-destructive">
+                <label class="inline-flex h-9 max-lg:h-11 cursor-pointer items-center gap-2 rounded-md px-2 text-xs font-medium hover:bg-accent has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:checked]:text-destructive">
                     <input
                         type="checkbox"
                         class="size-4 accent-[hsl(var(--destructive))]"
@@ -932,7 +933,7 @@ fn LevelGroup(row: SkillRow) -> impl IntoView {
         .map(|n| {
             let checked = row.level == n;
             view! {
-                <label class="flex size-8 cursor-pointer items-center justify-center text-sm hover:bg-accent has-[:checked]:bg-primary has-[:checked]:font-semibold has-[:checked]:text-primary-foreground has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-ring">
+                <label class="flex size-8 max-lg:size-11 cursor-pointer items-center justify-center text-sm hover:bg-accent has-[:checked]:bg-primary has-[:checked]:font-semibold has-[:checked]:text-primary-foreground has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-ring">
                     <input type="radio" class="sr-only" name=name.clone() value=n checked=checked/>
                     {n}
                 </label>
@@ -942,7 +943,7 @@ fn LevelGroup(row: SkillRow) -> impl IntoView {
     view! {
         <div
             role="radiogroup"
-            aria-label=format!("Level for {}", row.name)
+            aria-label=Some(format!("Level for {}", row.name))
             aria-invalid=invalid.then_some("true")
             aria-describedby=invalid.then(|| error_id.clone())
             class=class

@@ -676,6 +676,14 @@ fn bad_years_rerender_with_values_kept() {
         assert!(page.body.contains("Express APIs &amp; &lt;script&gt;"));
         assert!(!page.body.contains("APIs & <script>"));
         assert!(page.text().contains("Some fields need a fix."));
+        // Visible labels name these inputs, and the server, not maxlength, limits length.
+        for id in [r#"id="name""#, r#"id="goal_text""#, r#"id="s3_note""#] {
+            let tag = page.tag_with(id);
+            assert!(!tag.contains("maxlength"), "{tag}");
+            if id != r#"id="s3_note""# {
+                assert!(!tag.contains("aria-label"), "{tag}");
+            }
+        }
 
         let (profile, _) = app
             .db
@@ -691,6 +699,21 @@ fn bad_years_rerender_with_values_kept() {
         let stale = get(&app.router, "/profile?invalid=12345", None).await;
         assert_eq!(stale.status, StatusCode::OK);
         assert!(stale.body.contains(r#"value="Sam (demo)""#));
+
+        // The rejected edit form belongs to Sam: with another profile selected, the same
+        // link shows that profile instead of Sam's rejected values.
+        let alex = [
+            ("name", "Alex".to_string()),
+            ("goal_kind", "role".into()),
+            ("goal_text", "Backend developer".into()),
+        ];
+        let created = post_form(&app.router, CREATE, &alex, None).await;
+        let cookie = created.set_cookie().expect("cookie");
+        let other = get(&app.router, reply.location(), Some(&cookie)).await;
+        assert_eq!(other.status, StatusCode::OK);
+        assert!(other.body.contains(r#"value="Alex""#));
+        assert!(!other.body.contains(r#"value="99""#));
+        assert!(!other.text().contains("Some fields need a fix."));
     });
 }
 

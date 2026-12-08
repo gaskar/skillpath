@@ -43,7 +43,7 @@ pub fn button_classes(variant: ButtonVariant, size: ButtonSize) -> String {
     let size = match size {
         ButtonSize::Default => "h-9 px-4 py-2",
         ButtonSize::Sm => "h-8 px-3 text-xs",
-        ButtonSize::Xs => "h-7 px-2 text-xs",
+        ButtonSize::Xs => "h-7 px-2 text-xs max-lg:h-11",
         ButtonSize::Icon => "size-9",
     };
     format!("{base} {variant} {size}")
@@ -171,16 +171,16 @@ pub fn select_classes(invalid: bool) -> &'static str {
 }
 
 /// A text input posted as `form[id]`. An error sets `aria-invalid` and shows the message
-/// under the field; the entered value is kept.
+/// under the field; the entered value is kept. Pass `label` only when no visible
+/// `<label for=id>` names the input: it becomes the `aria-label`.
 #[component]
-pub fn TextField(
+pub fn Field(
     id: String,
     value: String,
-    label: String,
+    #[prop(optional_no_strip)] label: Option<String>,
     #[prop(optional_no_strip)] error: Option<&'static str>,
     #[prop(optional)] placeholder: Option<&'static str>,
     #[prop(default = "text")] inputmode: &'static str,
-    #[prop(optional)] maxlength: Option<&'static str>,
 ) -> impl IntoView {
     let name = format!("form[{id}]");
     let describedby = error.map(|_| format!("{id}-error"));
@@ -193,7 +193,6 @@ pub fn TextField(
             inputmode=inputmode
             class=input_classes(error.is_some())
             placeholder=placeholder
-            maxlength=maxlength
             aria-invalid=error.map(|_| "true")
             aria-describedby=describedby
         />
