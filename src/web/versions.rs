@@ -83,7 +83,7 @@ mod server {
     }
 
     /// The pair to compare: `from` defaults to `to - 1`, `to` to the current version. Any
-    /// unknown number gives `None`.
+    /// unknown number, or a `from` that is not older than `to`, gives `None`.
     fn pair(history: &PathHistory, from: Option<&str>, to: Option<&str>) -> Option<(u32, u32)> {
         let to = match to {
             Some(text) => number(history, text)?,
@@ -93,7 +93,7 @@ mod server {
             Some(text) => number(history, text)?,
             None => number(history, &to.checked_sub(1)?.to_string())?,
         };
-        Some((from, to))
+        (from < to).then_some((from, to))
     }
 
     pub async fn page_data(
@@ -233,9 +233,8 @@ pub fn VersionsPage() -> impl IntoView {
 }
 
 #[component]
-fn DiffCard(diff: DiffView) -> impl IntoView {
+fn DiffCard(diff: DiffView, current: u32) -> impl IntoView {
     let DiffView {
-        from,
         to,
         rows,
         kept,
@@ -310,7 +309,7 @@ fn DiffCard(diff: DiffView) -> impl IntoView {
             </div>
             <div class="flex flex-wrap gap-2 border-t px-5 py-3">
                 <a href="/path" class=button_classes(ButtonVariant::Default, ButtonSize::Default)>
-                    {if to > from { format!("Go to path v{to}") } else { "Go to the path".to_string() }}
+                    {if to == current { format!("Go to path v{to}") } else { "Go to the path".to_string() }}
                 </a>
             </div>
         </Card>
@@ -422,7 +421,7 @@ fn VersionsBody(page: VersionsPageData) -> impl IntoView {
                         </Card>
                     }
                 })}
-            {diff.map(|d| view! { <DiffCard diff=d/> })}
+            {diff.map(|d| view! { <DiffCard diff=d current=current/> })}
             <Card>
                 <h2 class="px-4 pt-4 text-sm font-semibold">"All versions"</h2>
                 <ul class="mt-2 divide-y">{list}</ul>

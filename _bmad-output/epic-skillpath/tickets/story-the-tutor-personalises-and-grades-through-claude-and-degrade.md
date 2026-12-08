@@ -100,3 +100,4 @@ Verify: with a key, a step shows an `agent` note; restart with `AGENT_FAULT=time
 - Person step: export `ANTHROPIC_API_KEY` in the shell for the live check; never put it in a file.
 - Open question: which Claude model id and Messages API request shape (tool use, structured output)? Verify against the current Claude API docs at build time and record the answer in the D4 entry.
 - Decision: 2026-12-09: if story 7's 01:30 CET gate fails, this story reverts to its 2026-12-08 askama wording in git history (replan).
+- Story 3's check result card (src/web/check.rs latest) re-calls Tutor::grade on every view; the evidence row stores only outcome, choice and note. Before ClaudeTutor sits behind the trait, store the grade feedback and its source on the evidence row (new insert-only migration) and render from it.

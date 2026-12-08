@@ -16,7 +16,7 @@ use skillpath::gap::{Gap, head_start};
 use skillpath::graph::{SkillGraph, SkillId};
 use skillpath::path::PathEdit;
 use skillpath::profile::Goal;
-use skillpath::progress::{Evidence, Outcome, derive_states, next_step};
+use skillpath::progress::{Evidence, Outcome, StepState, derive_states, next_step};
 use skillpath::web::{AppError, AppState, Commit, commit_version, router};
 use tempfile::TempDir;
 use tokio::runtime::Runtime;
@@ -1311,7 +1311,7 @@ fn invalid_checks_store_nothing() {
         reply.assert_redirect("/path?error=invalid");
         let page = follow(&app, &reply, None).await;
         assert_eq!(page.status, StatusCode::OK);
-        assert!(page.text().contains("Pick one of the answers"));
+        assert!(page.text().contains("That step is no longer on your path."));
         assert_eq!(evidence(&app).await.len(), 1);
     });
 }
@@ -1399,10 +1399,27 @@ fn dashboard_all_done_and_empty() {
         let path = get(&app.router, "/path", Some(&cookie)).await;
         assert_eq!(path.status, StatusCode::OK);
         assert!(path.text().contains("No steps yet."));
+        let bad = get(&app.router, "/path?step=3", Some(&cookie)).await;
+        assert!(!bad.text().contains("That step is not on your path."));
 
-        // Sam: answer every step that is still to do.
+        // Sam: answer only the steps that are not skipped.
+        let (profile, history) = app
+            .db
+            .load_profile(&app.graph, 1)
+            .await
+            .expect("load")
+            .expect("exists");
+        let states = derive_states(history.current(), &profile, &[]);
+        let skipped = states
+            .iter()
+            .filter(|p| matches!(p.state, StepState::Skipped(_)))
+            .count();
+        assert!(skipped > 0);
         let steps = current_steps(&app).await;
-        for (key, answer, _) in &steps {
+        for ((key, answer, _), state) in steps.iter().zip(&states) {
+            if matches!(state.state, StepState::Skipped(_)) {
+                continue;
+            }
             let choice = answer.unwrap_or(0).to_string();
             submit(&app, key, &choice, "").await;
         }
@@ -1413,7 +1430,17 @@ fn dashboard_all_done_and_empty() {
             home.text()
         );
         let total = steps.len();
-        assert!(home.text().contains(&format!("{total} of {total}")));
+        let text = home.text();
+        assert!(
+            text.contains(&format!("{} of {total}", total - skipped)),
+            "{text}"
+        );
+        assert!(
+            text.contains(&format!(
+                "{skipped} skipped steps you already know are not counted as done."
+            )),
+            "{text}"
+        );
     });
 }
 
@@ -1530,6 +1557,8 @@ fn bad_parameters_show_a_message() {
             "/path/versions?from=x",
             "/path/versions?to=7",
             "/path/versions?from=1&to=",
+            "/path/versions?from=2&to=1",
+            "/path/versions?from=2&to=2",
         ] {
             let page = get(&app.router, uri, None).await;
             assert_eq!(page.status, StatusCode::OK, "{uri}");
@@ -1589,5 +1618,85 @@ fn submit_check_failure_shows_an_alert() {
         assert_eq!(page.status, StatusCode::OK);
         assert!(page.text().contains("Something went wrong on the server."));
         assert!(evidence(&app).await.is_empty());
+    });
+}
+
+// REQ-10: `/path` lists every step of the current version in step (prerequisite) order with
+// its state, known steps marked skipped with the known skill; `?step=n` shows the step's
+// title, known anchor, difference, kind badge, check question, cited nodes and link.
+#[test]
+fn path_map_and_step_content() {
+    run(async {
+        let app = app().await;
+        let (profile, history) = app
+            .db
+            .load_profile(&app.graph, 1)
+            .await
+            .expect("load")
+            .expect("profile exists");
+        let current = history.current();
+        let states = derive_states(current, &profile, &[]);
+
+        let map = get(&app.router, "/path", None).await;
+        assert_eq!(map.status, StatusCode::OK);
+        let text = map.text();
+        let mut at = 0;
+        for (i, step) in current.steps.iter().enumerate() {
+            let label = format!("{} · ", i + 1);
+            let found = text[at..]
+                .find(&label)
+                .unwrap_or_else(|| panic!("step {} missing in order: {text}", i + 1));
+            at += found;
+            let title = &text[at..];
+            assert!(title.contains(&step.title), "{}", step.title);
+        }
+        let skipped = states
+            .iter()
+            .filter(|p| matches!(p.state, skillpath::progress::StepState::Skipped(_)))
+            .count();
+        assert!(skipped > 0, "Sam knows TypeScript, so some step is skipped");
+        assert!(text.contains("You know this from TypeScript"), "{text}");
+        let next = next_step(current, &states).expect("a next step");
+        let next_n = current
+            .steps
+            .iter()
+            .position(|s| s.key == next.key)
+            .expect("on path")
+            + 1;
+        assert!(text.contains(&format!("{next_n} · Next")), "{text}");
+
+        let (n, step) = current
+            .steps
+            .iter()
+            .enumerate()
+            .find(|(_, s)| s.concept.is_some() && s.anchor.is_some())
+            .map(|(i, s)| (i + 1, s))
+            .expect("a concept step with an anchor");
+        let concept = step.concept.expect("concept");
+        let page = get(&app.router, &format!("/path?step={n}"), None).await;
+        assert_eq!(page.status, StatusCode::OK);
+        let text = page.text();
+        let anchor = &step.anchor.as_ref().expect("anchor").1;
+        assert!(text.contains(&step.title), "{text}");
+        assert!(text.contains(&format!("You know ({anchor})")), "{text}");
+        assert!(
+            text.contains(&concept.difference.replace('`', "")),
+            "{text}"
+        );
+        let kind = match concept.kind {
+            skillpath::transfer::GapKind::Transfers => "Transfers",
+            skillpath::transfer::GapKind::FalseFriend => "False friend",
+            skillpath::transfer::GapKind::New => "New",
+        };
+        assert!(text.contains(kind), "{text}");
+        assert!(text.contains(&concept.question.replace('`', "")), "{text}");
+        assert!(text.contains(&format!("concept:{}", concept.key)), "{text}");
+        assert!(text.contains("skill:5000"), "{text}");
+        assert!(page.body.contains(&format!(r#"href="{}""#, concept.link)));
+        assert!(text.contains("source: graph"), "{text}");
+        assert!(
+            page.body
+                .contains(&format!(r#"href="/path/steps/{n}/check""#))
+        );
     });
 }

@@ -380,6 +380,7 @@ fn CheckBody(step: CheckStep, flash: Option<Flash>, result: Option<String>) -> i
                         <textarea
                             id="explanation"
                             name="explanation"
+                            maxlength="500"
                             rows="3"
                             class="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         ></textarea>

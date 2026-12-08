@@ -21,6 +21,8 @@ pub struct HomePageData {
     pub next: Option<StepContent>,
     /// The steps still to do after the next one.
     pub coming: Vec<StepRow>,
+    /// Steps skipped because the profile already knows them; not counted as done.
+    pub skipped: usize,
 }
 
 #[cfg(feature = "ssr")]
@@ -43,7 +45,12 @@ mod server {
             Some(n) => content(state, current, &progress, n).await,
             None => None,
         };
-        let coming = rows(current, &progress)
+        let all = rows(current, &progress);
+        let skipped = all
+            .iter()
+            .filter(|r| matches!(r.state, StateView::Skipped(_)))
+            .count();
+        let coming = all
             .into_iter()
             .filter(|r| Some(r.n) > next_n && r.state == StateView::Todo)
             .take(COMING_UP)
@@ -57,6 +64,7 @@ mod server {
             total: current.steps.len(),
             next,
             coming,
+            skipped,
         })
     }
 }
@@ -117,6 +125,7 @@ fn HomeBody(page: HomePageData) -> impl IntoView {
         total,
         next,
         coming,
+        skipped,
     } = page;
     let percent = (done * 100).checked_div(total).unwrap_or(0);
     let next_card = match next {
@@ -168,6 +177,16 @@ fn HomeBody(page: HomePageData) -> impl IntoView {
             <Card>
                 <div class="p-5 text-sm">
                     <p class="font-medium">"Every step is done."</p>
+                    {(skipped > 0)
+                        .then(|| {
+                            view! {
+                                <p class="mt-1 text-muted-foreground">
+                                    {format!(
+                                        "{skipped} skipped steps you already know are not counted as done.",
+                                    )}
+                                </p>
+                            }
+                        })}
                     <p class="mt-1 text-muted-foreground">
                         "Change the goal or add gaps to get a new path version."
                     </p>

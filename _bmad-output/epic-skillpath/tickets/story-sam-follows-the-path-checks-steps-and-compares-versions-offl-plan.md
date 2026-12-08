@@ -3,14 +3,14 @@ title: 'Sam follows the path, checks steps and compares versions offline'
 type: feature
 ticket: '3'
 created: '2026-12-09'
-status: in-progress
+status: built
 baseline_revision: '578d5f8c7ae00eaf16ca315e2aac08122f162b90'
 route: full
 route_source: auto
 risk: medium
-review: ''
-review_source: ''
-lenses_ran: []
+review: quick
+review_source: pinned
+lenses_ran: [quick]
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
@@ -126,11 +126,22 @@ deferred: []
 - The profile switcher's `next` allow-list gained `/`, `/path` and `/path/versions` so it returns to the current page (a step check returns to `/path`). Existing targets are unchanged.
 - The shell `Logo` link (now `/`) gained `max-lg:min-h-11`: it was the one control under 44 px at 390 px.
 - Transfer-table text uses backticks; a `ui::inline_code` helper renders those spans as `<code>` on notes, questions, options and feedback.
+- Story 4 note (left with `tickets.py note`): the check result card re-calls `Tutor::grade` on every view, and the evidence row stores only outcome, choice and note; story 4 should store the grade feedback and its source on the row before `ClaudeTutor` sits behind the trait.
 - Browser checks ran on the built binary on port 3100 with a fresh DB (port 3000 untouched): widths `scrollWidth == innerWidth` at 1440 and 390 on `/`, `/path`, a check page and `/path/versions`; no visible control under 44 px at 390; JS on: submit stayed in the same document, navigated to `?result=`, console empty; JS off: plain post, 302, full load, result and explanation shown. Headless Chrome pauses `requestAnimationFrame` when the tab is `hidden`, which stops leptos_router's redirect after a server action; the harness brings the page to the front first.
 
 ## Plan Change Log
 
 ## Review Triage Log
+
+### 2026-12-09 — Review pass
+- Context: an earlier quick pass in this run's predecessor applied patches (home "skipped" count when every step is done, no bad-step alert on an empty path, 44 px "Add gaps." link, the DiffCard "Go to path vN" label keyed to the current version, an unknown-step `gone` code, and the `path_map_and_step_content` test) but stopped on a full disk before logging its findings. Those patches were kept and are part of the diff this pass reviewed.
+- verdicts: 5 findings — high 0, medium 1, low 3, false 1, maybe-false 0
+- findings:
+  - `[low]` `[patch]` `submit` redirected an unknown step key to `/path?error=gone`, not the `?error=invalid` the REQ-14 "Bad post" row names — restored `/path?error=invalid`; `/path` now uses a `path_error` map whose `invalid` text reads "That step is no longer on your path. Nothing was saved." (other codes fall back to `check_error`); removed the `gone` code; test updated.
+  - `[low]` `[patch]` versions `pair()` accepted same-version and reversed pairs (`?from=1` on a one-version profile rendered "v1 to v1, 0 carried" instead of "Only one version so far."; `?from=2&to=1` swapped inserted/dropped) — `pair` now returns `None` unless `from < to`, so those show the bad-params alert and the latest pair (or "Only one version so far."); `?from=2&to=1` and `?from=2&to=2` added to the bad-params test. The `?to=1` sub-claim (from defaults to 0, alert shown) is consistent: v0 is not on the path.
+  - `[medium]` `[patch]` `OfflineTutor::grade_now` told every wrong answer "That is the TypeScript instinct, and it does not hold here", untrue for `Transfers`/`New` concepts and labelled `source: graph` — the instinct wording now applies only to `GapKind::FalseFriend`; other wrong answers read "Not quite. {difference}"; unit test asserts the split.
+  - `[false]` `[reject]` result card feedback can disagree with the stored grade because `latest` re-calls `Tutor::grade` — with `OfflineTutor`, the only Tutor this story ships, grading is deterministic, so card and stored outcome always agree; the `ClaudeTutor` risk is story 4's, recorded as a note on story 4 and in Implementation Notes.
+  - `[low]` `[patch]` explanation `<textarea>` had no `maxlength` though the label says up to 500 characters — added `maxlength="500"`; the server check stays.
 
 ## Design Notes
 
@@ -164,3 +175,35 @@ deferred: []
 **Manual checks:**
 - Second server (port 3100): JS off, answer the next step's check correctly, `/` shows the following step with done +1; remove a gap, `/path/versions` shows kept/dropped/inserted and carried count. JS on: same check, console clean.
 - Headless Chrome at 390x844 and 1440x900 on `/`, `/path`, a check page, `/path/versions`: `scrollWidth <= innerWidth`; no visible control under 44 px at 390.
+
+## Auto Run Result
+
+Status: built
+
+**Summary:** Story 3 adds the dashboard (`/`), the path map and step page (`/path`), the step check with `submit_check` graded through the server-only `Tutor` trait (`OfflineTutor`, `source: graph`), the insert-only `evidence` table, and the version diff page (`/path/versions`) with carried-over counts. The code landed in `f002cee`, and the D4/D6 work-log commit is `4627de8`. This run resumed at review after the previous run stopped on a full disk. It compiled and verified that run's uncommitted review patches, ran a fresh quick review, and applied four more patches.
+
+**Files changed in this review commit:**
+- `src/agent.rs`: false-friend-only "TypeScript instinct" feedback, plus a unit assert.
+- `src/web/check.rs`: unknown step key redirects to `/path?error=invalid`; `maxlength="500"` on the explanation.
+- `src/web/path.rs`: `path_error` map for `/path`; no bad-step alert on an empty path; 44 px "Add gaps." link.
+- `src/web/home.rs`: the all-done card says how many skipped steps are not counted as done.
+- `src/web/versions.rs`: `pair` requires `from < to`; the DiffCard button label is keyed to the current version.
+- `tests/web.rs`: `path_map_and_step_content`, the skipped-aware all-done test, the redirect code, and extra bad version pairs.
+
+**Review findings:** 5 findings. 4 patches (1 medium, 3 low), 0 deferred, 1 rejected (`false`: re-grading on view is deterministic with `OfflineTutor`; the story 4 risk is left as a note on story 4).
+
+**Follow-up review recommended:** false. Patched counts by verdict: high 0, medium 1, low 3.
+
+**Verification:**
+- `cargo test --features ssr`: 33 unit tests and 29 web tests pass.
+- `cargo clippy --all-targets --features ssr -- -D warnings`: clean.
+- `cargo clippy --features hydrate --target wasm32-unknown-unknown -- -D warnings`: clean.
+- `cargo fmt --check`: clean.
+- `cargo leptos build`: success.
+- Regenerating `static/app.css` with `bin/tailwindcss` gives no change.
+- The protected files are unchanged since the baseline (`git diff --quiet` exit 0); `src/path.rs` and `src/progress.rs` are untouched.
+- The only `(planned)` markers in the README are agent and chat items.
+- `Decision: D4` and `Decision: D6` both list `f002cee`.
+- `OfflineTutor` appears only in `AppState::new`.
+
+**Residual risks:** The browser checks (widths, 44 px tap targets, JS on and off) were not re-run after this pass's markup patches. The patches add one attribute and reuse existing classes, the CSS is unchanged, and the previous run's browser checks passed.

@@ -16,6 +16,7 @@ use std::pin::Pin;
 
 use crate::path::Step;
 use crate::progress::Outcome;
+use crate::transfer::GapKind;
 use crate::web::Source;
 
 /// A boxed `Send` future returned by the [`Tutor`] methods, so the trait stays object-safe
@@ -110,10 +111,11 @@ impl OfflineTutor {
                 "\"{}\" is right. {}",
                 check.options[check.answer], concept.difference
             ),
-            (Some(concept), false) => format!(
+            (Some(concept), false) if concept.kind == GapKind::FalseFriend => format!(
                 "That is the TypeScript instinct, and it does not hold here. {}",
                 concept.difference
             ),
+            (Some(concept), false) => format!("Not quite. {}", concept.difference),
             (None, true) => format!("{} is checked off.", step.title),
             (None, false) => format!(
                 "The step stays open. Work through {}, then answer again.",
@@ -174,6 +176,8 @@ mod tests {
         assert_eq!(right.source, Source::Graph);
         let wrong = block(tutor.grade(step, (concept.answer + 1) % concept.options.len()));
         assert_eq!(wrong.outcome, Outcome::Incorrect);
+        let instinct = wrong.feedback.contains("TypeScript instinct");
+        assert_eq!(instinct, concept.kind == GapKind::FalseFriend);
         let note = block(tutor.note(step));
         assert_eq!(note.text, concept.difference);
         assert_eq!(note.source, Source::Graph);

@@ -222,7 +222,7 @@ pub mod server {
         let current = sel.history.current();
         let progress = progress(state, sel).await?;
         let wanted = step.as_deref().map(|text| position(current, text));
-        let bad_step = matches!(wanted, Some(None));
+        let bad_step = !current.steps.is_empty() && matches!(wanted, Some(None));
         let n = match wanted {
             Some(Some(n)) => n,
             Some(None) => 1,
@@ -378,6 +378,17 @@ fn state_text(state: &StateView) -> &'static str {
     }
 }
 
+/// The fixed alert for an `?error=` code on `/path`. A check posted for a step key that is
+/// no longer on the path lands here with `invalid` (INV-4).
+fn path_error(code: &str) -> Option<Flash> {
+    match code {
+        "invalid" => Some(Flash::error(
+            "That step is no longer on your path. Nothing was saved.",
+        )),
+        _ => check_error(code),
+    }
+}
+
 /// `/path`.
 #[component]
 pub fn PathPage() -> impl IntoView {
@@ -385,7 +396,7 @@ pub fn PathPage() -> impl IntoView {
     let query = use_query_map();
     let step = move || query.with(|q| q.get("step"));
     let data = Resource::new(move || (actions.version(), step()), |(_, s)| path_page(s));
-    let flash = move || query.with(|q| q.get("error").and_then(|code| check_error(&code)));
+    let flash = move || query.with(|q| q.get("error").and_then(|code| path_error(&code)));
     view! {
         <Shell nav=Nav::Path title="Path">
             <Suspense fallback=|| view! { <p class="text-sm text-muted-foreground">"Loading..."</p> }>
@@ -459,7 +470,10 @@ fn PathBody(page: PathPageData, flash: Option<Flash>) -> impl IntoView {
             <Card>
                 <div class="p-5 text-sm">
                     <p>"No steps yet. "</p>
-                    <a href="/gaps" class="font-medium text-primary underline-offset-4 hover:underline">
+                    <a
+                        href="/gaps"
+                        class="inline-flex max-lg:min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline"
+                    >
                         "Add gaps."
                     </a>
                 </div>
