@@ -123,3 +123,4 @@ Verify: on a fresh clone with the two install commands run and no env vars, `car
 - Assumption: on a path-version number conflict, the server function retries once with the next number before showing the error alert.
 - Open question: build the 03-gaps kind-filter tabs and the "Removed by you / Restore" row here? Not REQ lines; default out. Owner: user. Non-blocking.
 - Open question: an empty Years field saves as 0 in story 2; keep that, or require a value? Owner: user. Non-blocking; keep story 2's behaviour until answered.
+- Orchestrator 2026-12-09 00:30: toolchain already installed (wasm32-unknown-unknown target, cargo-leptos 0.3.13); Tailwind binary at bin/tailwindcss verified and approved. The fallback gate is a 60-minute time box from this story's start (~00:35, so ~01:35), not the clock time 01:30. Port 3000 is free.
