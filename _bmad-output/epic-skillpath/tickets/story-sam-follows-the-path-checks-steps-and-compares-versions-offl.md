@@ -86,3 +86,4 @@ Verify: with no key, `cargo leptos serve`, and JavaScript off, answer a check on
 
 - Decision: 2026-12-09: re-sliced for the Leptos frontend (decision record): pages are Leptos routes and `ActionForm` server functions instead of askama templates and form routes; now after story 7 (replan).
 - Decision: 2026-12-09: if story 7's 01:30 CET gate fails, this story reverts to its 2026-12-08 askama wording in git history (replan).
+- Orchestrator 2026-12-09 01:30: port 3000 is held by the user's preview (cargo leptos serve). For browser checks run a second server on another port, e.g. LEPTOS_SITE_ADDR=127.0.0.1:3100 with a separate target dir if needed; never stop the 3000 server.
