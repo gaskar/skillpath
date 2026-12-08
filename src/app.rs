@@ -6,8 +6,12 @@ use leptos_router::components::{Route, Router, Routes};
 use leptos_router::{SsrMode, path};
 
 use crate::ui::{Button, ButtonSize, ButtonVariant, Icon, Sheet};
+use crate::web::check::{CheckPage, SubmitCheck};
 use crate::web::gaps::{AddGap, GapsPage, RemoveGap};
+use crate::web::home::HomePage;
+use crate::web::path::PathPage;
 use crate::web::profile::{CreateProfile, NewProfilePage, ProfilePage, SaveProfile, SelectProfile};
+use crate::web::versions::VersionsPage;
 use crate::web::{ShellData, get_shell};
 
 /// The HTML document around the app, rendered on the server.
@@ -29,7 +33,7 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
     }
 }
 
-/// The five state-changing server functions, shared so every page refetches its data when
+/// The state-changing server functions, shared so every page refetches its data when
 /// any of them completes.
 #[derive(Clone, Copy)]
 pub struct Actions {
@@ -38,6 +42,7 @@ pub struct Actions {
     pub select: ServerAction<SelectProfile>,
     pub add_gap: ServerAction<AddGap>,
     pub remove_gap: ServerAction<RemoveGap>,
+    pub submit_check: ServerAction<SubmitCheck>,
 }
 
 impl Actions {
@@ -48,6 +53,7 @@ impl Actions {
             select: ServerAction::new(),
             add_gap: ServerAction::new(),
             remove_gap: ServerAction::new(),
+            submit_check: ServerAction::new(),
         }
     }
 
@@ -58,6 +64,7 @@ impl Actions {
             + self.select.version().get()
             + self.add_gap.version().get()
             + self.remove_gap.version().get()
+            + self.submit_check.version().get()
     }
 }
 
@@ -69,6 +76,10 @@ pub fn App() -> impl IntoView {
         <Stylesheet id="leptos" href="/pkg/skillpath.css"/>
         <Router>
             <Routes fallback=NotFound>
+                <Route path=path!("/") view=HomePage ssr=SsrMode::Async/>
+                <Route path=path!("/path") view=PathPage ssr=SsrMode::Async/>
+                <Route path=path!("/path/steps/:n/check") view=CheckPage ssr=SsrMode::Async/>
+                <Route path=path!("/path/versions") view=VersionsPage ssr=SsrMode::Async/>
                 <Route path=path!("/profile") view=ProfilePage ssr=SsrMode::Async/>
                 <Route path=path!("/profile/new") view=NewProfilePage ssr=SsrMode::Async/>
                 <Route path=path!("/gaps") view=GapsPage ssr=SsrMode::Async/>
@@ -95,9 +106,26 @@ fn NotFound() -> impl IntoView {
 /// Which sidebar entry is current.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Nav {
+    Home,
+    Path,
+    Versions,
     Profile,
     NewProfile,
     Gaps,
+}
+
+impl Nav {
+    /// Where the profile switcher returns to from this page. A step check returns to the
+    /// path, since the other profile's path may not have that step.
+    pub fn switch_target(self) -> &'static str {
+        match self {
+            Nav::Home => "/",
+            Nav::Path => "/path",
+            Nav::Versions => "/path/versions",
+            Nav::Gaps => "/gaps",
+            Nav::Profile | Nav::NewProfile => "/profile",
+        }
+    }
 }
 
 /// The app shell: sidebar (switcher, nav, mode badge), top bar with a status chip slot, and
@@ -166,7 +194,7 @@ pub fn Shell(nav: Nav, title: &'static str, children: Children) -> impl IntoView
 #[component]
 fn Logo() -> impl IntoView {
     view! {
-        <a href="/profile" class="text-base font-bold tracking-tight text-foreground">
+        <a href="/" class="inline-flex items-center max-lg:min-h-11 text-base font-bold tracking-tight text-foreground">
             "skill"
             <span class="text-primary">"path"</span>
         </a>
@@ -196,11 +224,7 @@ const NAV_LINK_CURRENT: &str = "flex h-8 max-lg:h-11 w-full items-center gap-2 r
 #[component]
 fn Sidebar(data: ShellData, nav: Nav) -> impl IntoView {
     let actions = expect_context::<Actions>();
-    let next = if nav == Nav::Gaps {
-        "/gaps"
-    } else {
-        "/profile"
-    };
+    let next = nav.switch_target();
     let link = |current: bool| if current { NAV_LINK_CURRENT } else { NAV_LINK };
     let aria = |current: bool| current.then_some("page");
     let options = data
@@ -273,6 +297,28 @@ fn Sidebar(data: ShellData, nav: Nav) -> impl IntoView {
         <nav class="mt-4 px-3" aria-label="Main">
             <p class="px-2 pb-1 text-[11px] font-medium text-muted-foreground">"Learn"</p>
             <ul class="space-y-0.5">
+                <li>
+                    <a href="/" class=link(nav == Nav::Home) aria-current=aria(nav == Nav::Home)>
+                        <Icon name="home"/>
+                        "Next step"
+                    </a>
+                </li>
+                <li>
+                    <a href="/path" class=link(nav == Nav::Path) aria-current=aria(nav == Nav::Path)>
+                        <Icon name="map"/>
+                        "Path"
+                    </a>
+                </li>
+                <li>
+                    <a
+                        href="/path/versions"
+                        class=link(nav == Nav::Versions)
+                        aria-current=aria(nav == Nav::Versions)
+                    >
+                        <Icon name="versions"/>
+                        "Versions"
+                    </a>
+                </li>
                 <li>
                     <a href="/profile" class=link(nav == Nav::Profile) aria-current=aria(nav == Nav::Profile)>
                         <Icon name="user"/>

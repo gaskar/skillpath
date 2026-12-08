@@ -80,22 +80,26 @@ Never commit a key or a `.env` file.
 |---|---|---|---|
 | Skill profile | Stores your skills (level 1-5, years, optional "how I know" note) and a goal: a role, a project or a new stack. | `/profile` | `profile` |
 | Gap analysis | Starts from `skills.json`: the goal node and its ancestors, minus what you know. Rust is added to the graph when it loads. You can add or remove gaps. Shows your head start first. | `/gaps` | `graph`, `gap` |
-| Learning path | Orders the gaps so prerequisites come first. Each step has the concept you already know, what differs, its kind (transfers, false friend or new) and one check question. | `/path` | `path` |
-| Progress check | Progress is recomputed from your evidence log every time. The home screen shows the next step. Changing the goal or the gaps creates a new path version, shown as a diff of kept, dropped and inserted steps. | `/`, `/path/versions` | `progress`, `path` |
+| Learning path | Orders the gaps so prerequisites come first. Each step has the concept you already know, what differs, its kind (transfers, false friend or new) and one check question, graded from the transfer table, with an optional explanation stored beside the answer. | `/path`, `/path/steps/:n/check` | `path`, `transfer`, `agent`, `web` |
+| Progress check | Progress is recomputed from your evidence log every time. The home screen shows the next step, your head start and the steps done. Changing the goal or the gaps creates a new path version, shown as a diff of kept, dropped and inserted steps with the completed steps carried over. | `/`, `/path/versions` | `progress`, `path`, `web` |
 | Agent feature | **The Tutor**, a chat panel that plans with you. Whatever you have selected goes along with your message. The agent reads your profile and the graph through read-only tools. Every reply is a cited answer, a quick quiz, or a proposed path change previewed as a diff, which only applies when you accept it and creates a new path version. It also writes "why this differs for you" notes and grades open answers. There is a Cmd+K palette and slash commands (`/goal`, `/skip`, `/explain`, `/quiz`). Every piece of content is labelled with its source: graph, agent or cache. | chat panel, `/palette`, `/chat/stream` | `agent`, `web` |
 
-`/profile` (with the profile switcher and `/profile/new`) and `/gaps` are built. The other
-routes are the target layout *(planned)*. The pure planner modules (`graph`, `transfer`,
-`profile`, `gap`, `path`, `progress`) and the `db` and `web` adapters are built; `agent` is
-*(planned)*.
+The first four capabilities are built and work with no API key: `/` (next step),
+`/profile` (with the profile switcher and `/profile/new`), `/gaps`, `/path`,
+`/path/steps/:n/check` and `/path/versions`. The pure planner modules (`graph`, `transfer`,
+`profile`, `gap`, `path`, `progress`), the `db` and `web` adapters, and the `agent` module's
+`Tutor` trait with `OfflineTutor` are built. For the agent feature, `ClaudeTutor`, the Tutor
+chat panel, `/palette` and `/chat/stream` are *(planned)*.
 
 ## Agent feature and what happens when the LLM fails
 
 The app makes every LLM call through a `Tutor` trait with two versions:
 
-- `OfflineTutor`: works from the skill graph and a TypeScript-to-Rust transfer table. It answers
-  slash commands and quizzes, and never fails.
-- `ClaudeTutor`: a bounded tool loop. It makes at most 4 rounds of read-only tool calls, then one
+- `OfflineTutor` (built): works from the skill graph and a TypeScript-to-Rust transfer table.
+  It writes the "what differs" note of each step and grades the step checks, labelled
+  `source: graph`, and never fails. Answering slash commands and quizzes in the chat panel is
+  *(planned)*.
+- `ClaudeTutor` *(planned)*: a bounded tool loop. It makes at most 4 rounds of read-only tool calls, then one
   structured `TutorReply`: an answer, a quiz or a proposal. Each round has its own timeout, and it
   remembers the last 6 messages. Tools can only read. A proposal changes nothing until you accept it.
 
@@ -129,24 +133,30 @@ The pure planner core has unit tests in each module:
 | `gap` | Gap sets for a graph goal and for Stack: Rust, unknown goal ids, the head-start count |
 | `path` | Prerequisite ordering, stable ties, cycle detection, step citations, append-only versions, the kept/dropped/inserted diff, dry runs |
 | `progress` | Step states derived from the evidence log, skipped steps naming the known skill, carry-over to a new version, the next step |
+| `agent` | `OfflineTutor` grades concept checks from the transfer table and graph-skill steps with a self-check, and labels its notes and grades `source: graph` |
 
 `tests/web.rs` drives the full Leptos router in process (`tower::ServiceExt::oneshot`) against a
 temporary SQLite file. Actions post to their server functions (`/api/save_profile`,
-`/api/create_profile`, `/api/select_profile`, `/api/add_gap`, `/api/remove_gap`) as plain forms,
+`/api/create_profile`, `/api/select_profile`, `/api/add_gap`, `/api/remove_gap`,
+`/api/submit_check`) as plain forms,
 the way a browser with JavaScript off sends them:
 
 | Area | What the tests cover |
 |---|---|
-| Startup | Every page returns 200 with no API key, renders inside the app shell (switcher, Profile and Gaps links, top-bar chip slot) and shows "Offline mode"; with the flag on it shows "Agent on" |
+| Startup | Every page (`/`, `/profile`, `/profile/new`, `/gaps`, `/path`, a step check, `/path/versions`) returns 200 with no API key, renders inside the app shell (switcher, nav links, top-bar chip slot) and shows "Offline mode"; with the flag on it shows "Agent on" |
 | Profiles | The seed runs once on an empty database; creating a profile stores path v1 and selects it; the switcher cookie, with fallback to the first profile; reopening the same file keeps profiles, skills, goals and versions |
 | Profile form | Role, Project and Stack goals round-trip, with every goal field in the page; a rejected form redirects back with the message under the field and every value kept for bad years, a missing level, an unknown or duplicate skill, an empty name or goal, a long note; an unchanged goal appends no version; a goal change appends v(n+1) |
 | Gaps | The head start appears before the gap table (0 of 0 with "Add gaps by hand." when the goal has no graph node); removing and adding a gap append a version; a missing, duplicate or unknown gap shows an error alert and appends nothing; unknown flash codes are never echoed |
 | Version conflict | A save that loses the race for a path version number retries once with the next number, then shows an error alert instead of a 500 page; racing gap edits all answer with a redirect |
+| Step checks | The check form posts the step key, option radios and the explanation; a correct answer appends a `Correct` evidence row and shows "Correct" with `source: graph` and the step Done; a wrong one stores `Incorrect`, shows "Not quite" and keeps the step open; the explanation is stored (empty as NULL) and shown back; an unknown step, a missing or out-of-range choice or an explanation over 500 characters stores nothing and shows an alert; a database failure shows an error alert |
+| Dashboard | Head start, done count and the next step; after a correct answer the next step moves on and the count goes up by one; "Every step is done." and "No steps yet. Add gaps." |
+| Version diff | After a gap edit the diff lists kept, dropped and inserted steps with counts and the completed steps carried over; a done step stays done on the new version; "Only one version so far." |
+| Bad input | A bad `?step=`, `:n`, `from`, `to` or result code answers 200 with a message, never a 500 |
 
 Every `POST` test asserts a redirect and its `Location`, because every action works with
 JavaScript off.
 
-`OfflineTutor` and `AGENT_FAULT` will drive the tests for failures *(planned)*.
+`AGENT_FAULT` will drive the tests for agent failures *(planned)*.
 
 ## Repository layout
 
@@ -159,12 +169,13 @@ JavaScript off.
 | `src/gap.rs` | Gap computation, the head-start count and `PlanError` |
 | `src/path.rs` | Ordered steps, append-only `PathHistory`, `PathEdit`, dry runs and the version diff |
 | `src/progress.rs` | `Evidence`, derived `StepState` and the next step |
-| `src/db.rs` | `Db`: SQLite through sqlx with runtime queries; profiles, claimed skills and insert-only path version rows; seeds "Sam (demo)" |
+| `src/db.rs` | `Db`: SQLite through sqlx with runtime queries; profiles, claimed skills, insert-only path version rows and the insert-only evidence log; seeds "Sam (demo)" |
+| `src/agent.rs` | The `Tutor` trait (server only) and `OfflineTutor`: step notes and check grades from the transfer table and the graph |
 | `src/app.rs` | The Leptos app: HTML shell, routes and the app shell (sidebar with the profile switcher, top bar with the status chip slot) |
-| `src/ui.rs` | Hand-ported shadcn components: Button, Badge, Card, Field, Alert, Sheet and icons |
-| `src/web/` | Pages and server functions: `mod.rs` (state, router, cookie, version-conflict retry), `profile.rs` (profile form, validation, switcher), `gaps.rs` (head start, gap table, add and remove) |
+| `src/ui.rs` | Hand-ported shadcn components: Button, Badge, Card, Field, Alert, Sheet, CodeBlock and icons |
+| `src/web/` | Pages and server functions: `mod.rs` (state, router, cookie, version-conflict retry), `profile.rs` (profile form, validation, switcher), `gaps.rs` (head start, gap table, add and remove), `home.rs` (next step, head start, progress), `path.rs` (path map and step views), `check.rs` (step check and `submit_check`), `versions.rs` (version diff and carry-over) |
 | `src/main.rs` | The server (`ssr` feature): loads `skills.json`, opens `skillpath.db`, checks only whether `ANTHROPIC_API_KEY` is set, and listens on port 3000 |
-| `migrations/` | The SQLite schema, embedded into the binary at compile time |
+| `migrations/` | The SQLite schema (profiles, path versions, the evidence log), embedded into the binary at compile time |
 | `static/` | `input.css` (shadcn tokens, light and dark) and the generated `app.css`, served by cargo-leptos |
 | `tailwind.config.js` | Tailwind v3 config for the standalone CLI: colours mapped to the shadcn CSS variables |
 | `tests/web.rs` | Integration tests for the pages, server functions and storage |

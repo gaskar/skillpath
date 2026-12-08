@@ -1,5 +1,5 @@
-//! Hand-ported shadcn/ui components: Button, Badge, Card, Field, Alert, Sheet and the
-//! icons they use. Class strings follow DESIGN.md Components; Tailwind scans this file.
+//! Hand-ported shadcn/ui components: Button, Badge, Card, Field, Alert, Sheet, CodeBlock and
+//! the icons they use. Class strings follow DESIGN.md Components; Tailwind scans this file.
 
 use leptos::prelude::*;
 
@@ -128,6 +128,34 @@ pub fn NodeChip(text: String) -> impl IntoView {
             {text}
         </span>
     }
+}
+
+/// A code snippet with a small language label. Scrolls sideways inside its own box, so a
+/// long line never widens the page; put it in a `min-w-0` container.
+#[component]
+pub fn CodeBlock(label: String, code: String) -> impl IntoView {
+    view! {
+        <div class="min-w-0">
+            <p class="mb-1 font-mono text-[10px] text-muted-foreground">{label}</p>
+            <pre class="overflow-x-auto rounded-md border bg-code px-3 py-2.5 font-mono text-xs leading-relaxed"><code>{code}</code></pre>
+        </div>
+    }
+}
+
+/// Text with `backtick` spans rendered as inline code, as the transfer table writes them.
+pub fn inline_code(text: String) -> impl IntoView {
+    text.split('`')
+        .enumerate()
+        .map(|(i, part)| {
+            let part = part.to_string();
+            if i % 2 == 1 {
+                view! { <code class="rounded-sm bg-muted px-1 font-mono text-[0.86em]">{part}</code> }
+                    .into_any()
+            } else {
+                part.into_any()
+            }
+        })
+        .collect_view()
 }
 
 /// A shadcn Card.
@@ -265,6 +293,18 @@ pub fn Icon(name: &'static str, #[prop(default = "size-4")] class: &'static str)
         }
         "plus" => view! { <path d="M5 12h14M12 5v14"></path> }.into_any(),
         "menu" => view! { <path d="M4 6h16M4 12h16M4 18h16"></path> }.into_any(),
+        "home" => view! { <path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z"></path> }.into_any(),
+        "map" => view! {
+            <path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"></path>
+            <path d="M9 4v14M15 6v14"></path>
+        }
+        .into_any(),
+        "versions" => view! {
+            <circle cx="6" cy="6" r="3"></circle>
+            <circle cx="18" cy="18" r="3"></circle>
+            <path d="M13 6h3a2 2 0 0 1 2 2v7M11 18H8a2 2 0 0 1-2-2V9"></path>
+        }
+        .into_any(),
         _ => view! { <path d="M20 6 9 17l-5-5"></path> }.into_any(),
     };
     view! {

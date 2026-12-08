@@ -69,7 +69,8 @@ mod server {
     use crate::graph::{SkillGraph, SkillId};
     use crate::path::PathEdit;
     use crate::profile::Profile;
-    use crate::transfer::{self, GapKind};
+    use crate::transfer;
+    use crate::web::kind_badge;
     use crate::web::server::{
         AppError, AppState, Commit, Selected, commit_version, goal_label, reload_history,
     };
@@ -84,15 +85,6 @@ mod server {
         }
         let key = value.strip_prefix("concept:")?;
         Gap::concept(key).ok()
-    }
-
-    fn kind_badge(kind: Option<GapKind>) -> (&'static str, &'static str) {
-        match kind {
-            Some(GapKind::Transfers) => ("Transfers", "success"),
-            Some(GapKind::FalseFriend) => ("False friend", "warning"),
-            Some(GapKind::New) => ("New", "info"),
-            None => ("Skill", "outline"),
-        }
     }
 
     /// Covered concept titles (or known goal-chain skills) and the skills they come from.

@@ -1,4 +1,5 @@
-//! SQLite storage for profiles and append-only path versions (decision D5).
+//! SQLite storage for profiles, append-only path versions and the insert-only evidence log
+//! (decisions D5 and D6).
 //!
 //! Queries are checked at runtime (`sqlx::query`, not `query!`), so a fresh clone builds
 //! with no `DATABASE_URL`. Migrations are embedded at compile time. Goals and gaps are
@@ -12,8 +13,9 @@ use thiserror::Error;
 
 use crate::gap::{Gap, PlanError};
 use crate::graph::{SkillGraph, SkillId};
-use crate::path::{PathHistory, PathVersion};
+use crate::path::{PathHistory, PathVersion, StepKey};
 use crate::profile::{ClaimedSkill, Goal, Level, Profile, ProfileError};
+use crate::progress::{Evidence, Outcome};
 
 /// A profile's row id.
 pub type ProfileId = i64;
@@ -40,6 +42,32 @@ pub struct ProfileSummary {
     pub id: ProfileId,
     pub name: String,
     pub goal: Goal,
+}
+
+/// One stored check answer: the evidence the step states are derived from, plus what was
+/// answered (the option index) and the optional free-text explanation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Answer {
+    pub evidence: Evidence,
+    pub choice: Option<u32>,
+    pub note: Option<String>,
+}
+
+fn outcome_text(outcome: Outcome) -> &'static str {
+    match outcome {
+        Outcome::Correct => "Correct",
+        Outcome::Incorrect => "Incorrect",
+        Outcome::PendingReview => "PendingReview",
+    }
+}
+
+fn parse_outcome(text: &str) -> Result<Outcome, DbError> {
+    match text {
+        "Correct" => Ok(Outcome::Correct),
+        "Incorrect" => Ok(Outcome::Incorrect),
+        "PendingReview" => Ok(Outcome::PendingReview),
+        other => Err(DbError::Corrupt(format!("evidence outcome {other}"))),
+    }
 }
 
 /// The database handle. Cheap to clone: it wraps a connection pool.
@@ -219,6 +247,57 @@ impl Db {
         insert_version(&mut tx, id, version).await?;
         tx.commit().await?;
         Ok(())
+    }
+
+    /// Appends one answer to the profile's evidence log. Evidence rows are insert-only.
+    pub async fn append_evidence(&self, id: ProfileId, answer: &Answer) -> Result<(), DbError> {
+        sqlx::query(
+            "INSERT INTO evidence (profile_id, version, step, outcome, choice, note) \
+             VALUES (?, ?, ?, ?, ?, ?)",
+        )
+        .bind(id)
+        .bind(i64::from(answer.evidence.version))
+        .bind(answer.evidence.step.as_str())
+        .bind(outcome_text(answer.evidence.outcome))
+        .bind(answer.choice.map(i64::from))
+        .bind(answer.note.as_deref())
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    /// The profile's evidence log, oldest first.
+    pub async fn load_evidence(&self, id: ProfileId) -> Result<Vec<Answer>, DbError> {
+        let rows = sqlx::query(
+            "SELECT version, step, outcome, choice, note FROM evidence \
+             WHERE profile_id = ? ORDER BY id",
+        )
+        .bind(id)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter()
+            .map(|row| {
+                let version: i64 = row.try_get("version")?;
+                let version = u32::try_from(version)
+                    .map_err(|_| DbError::Corrupt(format!("evidence version {version}")))?;
+                let step: String = row.try_get("step")?;
+                let step: StepKey = serde_json::from_value(serde_json::Value::String(step))?;
+                let outcome = parse_outcome(row.try_get::<&str, _>("outcome")?)?;
+                let choice = row
+                    .try_get::<Option<i64>, _>("choice")?
+                    .map(|c| u32::try_from(c).map_err(|_| DbError::Corrupt(format!("choice {c}"))))
+                    .transpose()?;
+                Ok(Answer {
+                    evidence: Evidence {
+                        version,
+                        step,
+                        outcome,
+                    },
+                    choice,
+                    note: row.try_get("note")?,
+                })
+            })
+            .collect()
     }
 }
 

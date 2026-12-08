@@ -506,6 +506,9 @@ pub async fn select_profile(
     use super::server::{AppError, finish_action, set_profile_cookie, state};
     let to = match next.as_str() {
         "/gaps" => "/gaps",
+        "/" => "/",
+        "/path" => "/path",
+        "/path/versions" => "/path/versions",
         _ => "/profile",
     };
     let result = async {

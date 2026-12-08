@@ -11,13 +11,17 @@
 //!
 //! The adapters build on the core:
 //!
-//! - `db` (server only): SQLite storage for profiles and append-only path versions.
+//! - `db` (server only): SQLite storage for profiles, append-only path versions and the
+//!   insert-only evidence log.
+//! - `agent` (server only): the `Tutor` trait and `OfflineTutor` (decision D4).
 //! - [`web`]: Leptos pages and server functions; [`app`] is the router and app shell, and
 //!   [`ui`] holds the hand-ported shadcn components.
 //!
 //! The crate builds twice: with the `ssr` feature as the axum server, and with the `hydrate`
 //! feature as the WASM bundle that hydrates the server-rendered pages.
 
+#[cfg(feature = "ssr")]
+pub mod agent;
 pub mod app;
 #[cfg(feature = "ssr")]
 pub mod db;

@@ -11,11 +11,12 @@ use axum::body::Body;
 use axum::http::{HeaderMap, Request, StatusCode, header};
 use http_body_util::BodyExt;
 use leptos::config::LeptosOptions;
-use skillpath::db::Db;
+use skillpath::db::{Answer, Db};
 use skillpath::gap::{Gap, head_start};
 use skillpath::graph::{SkillGraph, SkillId};
 use skillpath::path::PathEdit;
 use skillpath::profile::Goal;
+use skillpath::progress::{Evidence, Outcome, derive_states, next_step};
 use skillpath::web::{AppError, AppState, Commit, commit_version, router};
 use tempfile::TempDir;
 use tokio::runtime::Runtime;
@@ -229,6 +230,7 @@ const CREATE: &str = "/api/create_profile";
 const SELECT: &str = "/api/select_profile";
 const ADD_GAP: &str = "/api/add_gap";
 const REMOVE_GAP: &str = "/api/remove_gap";
+const SUBMIT_CHECK: &str = "/api/submit_check";
 
 /// Sam's profile form as the page renders it, with the goal fields replaced.
 fn sam_form(goal: &[(&'static str, &str)]) -> Vec<(&'static str, String)> {
@@ -294,7 +296,15 @@ async fn follow(app: &App, reply: &Reply, cookie: Option<&str>) -> Reply {
 fn offline_start_serves_every_page_in_the_shell() {
     run(async {
         let app = app().await;
-        for uri in ["/profile", "/gaps", "/profile/new"] {
+        for uri in [
+            "/profile",
+            "/gaps",
+            "/profile/new",
+            "/",
+            "/path",
+            "/path/steps/1/check",
+            "/path/versions",
+        ] {
             let reply = get(&app.router, uri, None).await;
             assert_eq!(reply.status, StatusCode::OK, "{uri}");
             assert!(reply.body.contains("Offline mode"), "{uri}");
@@ -305,10 +315,9 @@ fn offline_start_serves_every_page_in_the_shell() {
             );
             let nav = &reply.body[reply.body.find(r#"aria-label="Main""#).expect("main nav")..];
             let nav = &nav[..nav.find("</nav>").expect("nav ends")];
-            assert!(
-                nav.contains(r#"href="/profile""#) && nav.contains(r#"href="/gaps""#),
-                "{uri}"
-            );
+            for link in ["/", "/path", "/path/versions", "/profile", "/gaps"] {
+                assert!(nav.contains(&format!(r#"href="{link}""#)), "{uri} {link}");
+            }
             assert!(reply.body.contains(r#"data-slot="status-chips""#), "{uri}");
             assert!(reply.body.contains("/pkg/skillpath.css"), "{uri}");
         }
@@ -323,9 +332,15 @@ fn offline_start_serves_every_page_in_the_shell() {
                 .body
                 .contains(r#"<a href="/profile" aria-current="page""#)
         );
+        // `/` is the dashboard now, not a redirect to `/profile`.
         let root = get(&app.router, "/", None).await;
-        assert_eq!(root.status, StatusCode::SEE_OTHER);
-        assert_eq!(root.location(), "/profile");
+        assert_eq!(root.status, StatusCode::OK);
+        assert!(root.text().contains("Next step"));
+        assert!(root.body.contains(r#"<a href="/" aria-current="page""#));
+        for uri in ["/", "/path", "/path/steps/1/check"] {
+            let page = get(&app.router, uri, None).await;
+            assert!(page.text().contains("source: graph"), "{uri}");
+        }
     });
 }
 
@@ -350,6 +365,12 @@ fn every_post_answers_with_a_redirect() {
         assert!(
             gaps.body
                 .contains(r#"<form action="/api/remove_gap" method="post""#)
+        );
+        let check = get(&app.router, "/path/steps/1/check", None).await;
+        assert!(
+            check
+                .body
+                .contains(r#"<form action="/api/submit_check" method="post""#)
         );
         assert!(
             gaps.body
@@ -388,7 +409,15 @@ fn every_post_answers_with_a_redirect() {
         )
         .await;
         add.assert_redirect("/gaps?created=3");
-        for reply in [save, create, select, remove, add] {
+        let submit = post(
+            &app.router,
+            SUBMIT_CHECK,
+            &[("step", "skill:5000".into()), ("choice", "0".into())],
+            None,
+        )
+        .await;
+        submit.assert_redirect("/path/steps/1/check?result=correct");
+        for reply in [save, create, select, remove, add, submit] {
             assert_eq!(follow(&app, &reply, None).await.status, StatusCode::OK);
         }
     });
@@ -1112,5 +1141,453 @@ fn agent_flag_only() {
         let page = get(&router, "/profile", None).await;
         assert!(page.body.contains("Agent on"));
         assert!(!page.body.contains("Offline mode"));
+    });
+}
+
+// ---- Story 3: path, step checks, evidence, dashboard and version diff ----
+
+async fn evidence(app: &App) -> Vec<Answer> {
+    app.db.load_evidence(1).await.expect("evidence")
+}
+
+async fn current_steps(app: &App) -> Vec<(String, Option<usize>, usize)> {
+    let (_, history) = app
+        .db
+        .load_profile(&app.graph, 1)
+        .await
+        .expect("load")
+        .expect("profile exists");
+    history
+        .current()
+        .steps
+        .iter()
+        .map(|s| {
+            (
+                s.key.to_string(),
+                s.concept.map(|c| c.answer),
+                s.concept.map_or(2, |c| c.options.len()),
+            )
+        })
+        .collect()
+}
+
+async fn submit(app: &App, step: &str, choice: &str, explanation: &str) -> Reply {
+    post(
+        &app.router,
+        SUBMIT_CHECK,
+        &[
+            ("step", step.to_string()),
+            ("choice", choice.to_string()),
+            ("explanation", explanation.to_string()),
+        ],
+        None,
+    )
+    .await
+}
+
+// REQ-14: the check page posts an ActionForm to submit_check with option radios, the
+// explanation field and the stable step key.
+#[test]
+fn check_page_has_the_form() {
+    run(async {
+        let app = app().await;
+        let page = get(&app.router, "/path/steps/1/check", None).await;
+        assert_eq!(page.status, StatusCode::OK);
+        assert!(
+            page.body
+                .contains(r#"<form action="/api/submit_check" method="post""#)
+        );
+        assert!(page.body.contains(r#"name="choice""#));
+        assert!(
+            page.tag_with(r#"name="choice""#)
+                .contains(r#"type="radio""#)
+        );
+        assert!(
+            page.body
+                .contains(r#"<textarea id="explanation" name="explanation""#)
+        );
+        assert!(
+            page.tag_with(r#"name="step""#)
+                .contains(r#"value="skill:5000""#)
+        );
+        assert!(page.text().contains("Have you worked through Rust?"));
+        assert!(page.text().contains("Step 1 of"));
+    });
+}
+
+// REQ-13, REQ-14: a correct answer appends an evidence row, redirects to the result, and
+// the page shows "Correct" from the graph with the step Done and the explanation.
+#[test]
+fn correct_answer_marks_the_step_done() {
+    run(async {
+        let app = app().await;
+        let reply = submit(&app, "skill:5000", "0", "  I wrote a CLI in it  ").await;
+        reply.assert_redirect("/path/steps/1/check?result=correct");
+        let rows = evidence(&app).await;
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].evidence.version, 1);
+        assert_eq!(rows[0].evidence.step.as_str(), "skill:5000");
+        assert_eq!(rows[0].evidence.outcome, Outcome::Correct);
+        assert_eq!(rows[0].choice, Some(0));
+        assert_eq!(rows[0].note.as_deref(), Some("I wrote a CLI in it"));
+
+        let page = follow(&app, &reply, None).await;
+        assert_eq!(page.status, StatusCode::OK);
+        let text = page.text();
+        assert!(text.contains("Correct source: graph"), "{text}");
+        assert!(text.contains("Step 1 is done."));
+        assert!(text.contains("Done"));
+        assert!(text.contains("Your explanation"));
+        assert!(text.contains("I wrote a CLI in it"));
+        assert!(text.contains("Answer again"));
+
+        let path = get(&app.router, "/path?step=1", None).await;
+        assert!(path.text().contains("1 · Done"));
+    });
+}
+
+// REQ-13: a wrong answer is stored as Incorrect; the step stays open with "Try again".
+#[test]
+fn wrong_answer_keeps_the_step_open() {
+    run(async {
+        let app = app().await;
+        let steps = current_steps(&app).await;
+        let (index, (key, answer, options)) = steps
+            .iter()
+            .enumerate()
+            .find(|(_, s)| s.1.is_some())
+            .expect("a concept step");
+        let n = index + 1;
+        let wrong = (answer.expect("answer") + 1) % options;
+        let reply = submit(&app, key, &wrong.to_string(), "").await;
+        reply.assert_redirect(&format!("/path/steps/{n}/check?result=wrong"));
+        let rows = evidence(&app).await;
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].evidence.outcome, Outcome::Incorrect);
+        assert_eq!(rows[0].choice, Some(u32::try_from(wrong).expect("small")));
+        assert_eq!(rows[0].note, None);
+
+        let page = follow(&app, &reply, None).await;
+        let text = page.text();
+        assert!(text.contains("Not quite source: graph"), "{text}");
+        assert!(text.contains("Try again"));
+        assert!(!text.contains("Your explanation"));
+        assert!(!text.contains(&format!("Step {n} is done.")));
+        let path = get(&app.router, &format!("/path?step={n}"), None).await;
+        assert!(!path.text().contains(&format!("{n} · Done")));
+    });
+}
+
+// REQ-14 and INV-4: an over-long explanation, an unknown step key and a missing or
+// out-of-range choice store nothing and redirect to an alert, never a 500.
+#[test]
+fn invalid_checks_store_nothing() {
+    run(async {
+        let app = app().await;
+        let long = "x".repeat(501);
+        let reply = submit(&app, "skill:5000", "0", &long).await;
+        reply.assert_redirect("/path/steps/1/check?error=long");
+        let page = follow(&app, &reply, None).await;
+        assert_eq!(page.status, StatusCode::OK);
+        assert!(
+            page.text()
+                .contains("Keep the explanation to 500 characters")
+        );
+
+        let exactly = "y".repeat(500);
+        let ok = submit(&app, "skill:5000", "1", &exactly).await;
+        ok.assert_redirect("/path/steps/1/check?result=wrong");
+        assert_eq!(evidence(&app).await.len(), 1);
+
+        for (step, choice) in [
+            ("skill:5000", ""),
+            ("skill:5000", "2"),
+            ("skill:5000", "-1"),
+        ] {
+            let reply = submit(&app, step, choice, "").await;
+            reply.assert_redirect("/path/steps/1/check?error=invalid");
+        }
+        let reply = submit(&app, "concept:no-such-thing", "0", "").await;
+        reply.assert_redirect("/path?error=invalid");
+        let page = follow(&app, &reply, None).await;
+        assert_eq!(page.status, StatusCode::OK);
+        assert!(page.text().contains("Pick one of the answers"));
+        assert_eq!(evidence(&app).await.len(), 1);
+    });
+}
+
+// REQ-16: the dashboard shows the next step, the head start and progress; after a correct
+// answer the next step moves on and the done count goes up by one.
+#[test]
+fn dashboard_follows_progress() {
+    run(async {
+        let app = app().await;
+        let (profile, history) = app
+            .db
+            .load_profile(&app.graph, 1)
+            .await
+            .expect("load")
+            .expect("exists");
+        let current = history.current();
+        let total = current.steps.len();
+        let hs = head_start(&app.graph, &profile).expect("head start");
+
+        let home = get(&app.router, "/", None).await;
+        let text = home.text();
+        assert!(
+            text.contains(&format!("{} of {}", hs.covered, hs.total)),
+            "{text}"
+        );
+        assert!(text.contains(&format!("0 of {total}")), "{text}");
+        assert!(text.contains("steps done on path v1"));
+        assert!(
+            text.contains(&format!("Next step · 1 of {total}")),
+            "{text}"
+        );
+        assert!(home.body.contains(r#"href="/path/steps/1/check""#));
+        assert!(text.contains("Answer the check question"));
+
+        submit(&app, "skill:5000", "0", "")
+            .await
+            .assert_redirect("/path/steps/1/check?result=correct");
+        let log = vec![Evidence {
+            version: 1,
+            step: current.steps[0].key.clone(),
+            outcome: Outcome::Correct,
+        }];
+        let states = derive_states(current, &profile, &log);
+        let next = next_step(current, &states).expect("a next step");
+        let n = current
+            .steps
+            .iter()
+            .position(|s| s.key == next.key)
+            .expect("in path")
+            + 1;
+        assert!(n > 1);
+        let home = get(&app.router, "/", None).await;
+        let text = home.text();
+        assert!(text.contains(&format!("1 of {total}")), "{text}");
+        assert!(
+            text.contains(&format!("Next step · {n} of {total}")),
+            "{text}"
+        );
+        assert!(text.contains(&next.title), "{text}");
+    });
+}
+
+// REQ-16 edge cases: every step done, and a path with no steps.
+#[test]
+fn dashboard_all_done_and_empty() {
+    run(async {
+        let app = app().await;
+        // Alex: goal Role "Gardening" has no graph node, so path v1 has no steps.
+        let fields = vec![
+            ("name", "Alex".to_string()),
+            ("goal_kind", "role".into()),
+            ("goal_text", "Gardening".into()),
+        ];
+        let created = post_form(&app.router, CREATE, &fields, None).await;
+        let cookie = created.set_cookie().expect("cookie");
+        let home = get(&app.router, "/", Some(&cookie)).await;
+        assert_eq!(home.status, StatusCode::OK);
+        assert!(
+            home.text().contains("No steps yet. Add gaps."),
+            "{}",
+            home.text()
+        );
+        assert!(home.body.contains(r#"href="/gaps""#));
+        let path = get(&app.router, "/path", Some(&cookie)).await;
+        assert_eq!(path.status, StatusCode::OK);
+        assert!(path.text().contains("No steps yet."));
+
+        // Sam: answer every step that is still to do.
+        let steps = current_steps(&app).await;
+        for (key, answer, _) in &steps {
+            let choice = answer.unwrap_or(0).to_string();
+            submit(&app, key, &choice, "").await;
+        }
+        let home = get(&app.router, "/", None).await;
+        assert!(
+            home.text().contains("Every step is done."),
+            "{}",
+            home.text()
+        );
+        let total = steps.len();
+        assert!(home.text().contains(&format!("{total} of {total}")));
+    });
+}
+
+// REQ-17: removing a gap creates v2; the diff lists kept, dropped and inserted steps and the
+// completed steps carried over, and a done step stays done on the new version.
+#[test]
+fn version_diff_carries_progress() {
+    run(async {
+        let app = app().await;
+        let only = get(&app.router, "/path/versions", None).await;
+        assert_eq!(only.status, StatusCode::OK);
+        assert!(only.text().contains("Only one version so far."));
+
+        submit(&app, "skill:5000", "0", "")
+            .await
+            .assert_redirect("/path/steps/1/check?result=correct");
+        let before = current_steps(&app).await.len();
+        post(
+            &app.router,
+            REMOVE_GAP,
+            &[("gap", "concept:ownership".into())],
+            None,
+        )
+        .await
+        .assert_redirect("/gaps?created=2");
+        post(&app.router, ADD_GAP, &[("gap", "skill:52".into())], None)
+            .await
+            .assert_redirect("/gaps?created=3");
+
+        let page = get(&app.router, "/path/versions?from=1&to=2", None).await;
+        assert_eq!(page.status, StatusCode::OK);
+        let text = page.text();
+        assert!(text.contains("Path v1 to v2"), "{text}");
+        assert!(text.contains("1 completed steps carried over."), "{text}");
+        assert!(
+            text.contains(&format!("{} kept, 0 inserted, 1 dropped", before - 1)),
+            "{text}"
+        );
+        assert!(text.contains("Ownership"), "{text}");
+        assert!(
+            page.body
+                .contains(r#"href="/path/versions?from=2&amp;to=3""#)
+        );
+
+        // No parameters: the latest change, v2 to v3, with one inserted step.
+        let latest = get(&app.router, "/path/versions", None).await;
+        let text = latest.text();
+        assert!(text.contains("Path v2 to v3"), "{text}");
+        assert!(text.contains(&format!("{} kept, 1 inserted, 0 dropped", before - 1)));
+        assert!(text.contains("Golang"), "{text}");
+
+        // The step done in v1 is still done on the current version.
+        let path = get(&app.router, "/path", None).await;
+        assert!(path.text().contains("version 3"));
+        let steps = current_steps(&app).await;
+        let n = steps
+            .iter()
+            .position(|s| s.0 == "skill:5000")
+            .expect("still on the path")
+            + 1;
+        assert!(
+            path.text().contains(&format!("{n} · Done")),
+            "{}",
+            path.text()
+        );
+    });
+}
+
+// INV-4: bad `step`, `n`, `from`, `to` and result codes give 200 with a message.
+#[test]
+fn bad_parameters_show_a_message() {
+    run(async {
+        let app = app().await;
+        for uri in ["/path?step=999", "/path?step=abc", "/path?step=0"] {
+            let page = get(&app.router, uri, None).await;
+            assert_eq!(page.status, StatusCode::OK, "{uri}");
+            assert!(
+                page.text().contains("That step is not on your path."),
+                "{uri}"
+            );
+            assert!(page.text().contains("Step 1 of"), "{uri}");
+        }
+        for uri in [
+            "/path/steps/0/check",
+            "/path/steps/999/check",
+            "/path/steps/abc/check",
+        ] {
+            let page = get(&app.router, uri, None).await;
+            assert_eq!(page.status, StatusCode::OK, "{uri}");
+            assert!(
+                page.text().contains("That step is not on your path."),
+                "{uri}"
+            );
+            assert!(page.text().contains("Offline mode"), "{uri}");
+        }
+        let page = get(&app.router, "/path/steps/1/check?result=bogus", None).await;
+        assert_eq!(page.status, StatusCode::OK);
+        assert!(page.text().contains("That check result is not known."));
+        // A result code with no stored answer shows no result card.
+        let page = get(&app.router, "/path/steps/1/check?result=correct", None).await;
+        assert!(!page.text().contains("Step 1 is done."));
+        let page = get(
+            &app.router,
+            "/path/steps/1/check?error=%3Cb%3Ex%3C%2Fb%3E",
+            None,
+        )
+        .await;
+        assert_eq!(page.status, StatusCode::OK);
+        assert!(!page.body.contains("<b>x</b>"));
+
+        post(&app.router, ADD_GAP, &[("gap", "skill:52".into())], None).await;
+        for uri in [
+            "/path/versions?from=9&to=2",
+            "/path/versions?from=x",
+            "/path/versions?to=7",
+            "/path/versions?from=1&to=",
+        ] {
+            let page = get(&app.router, uri, None).await;
+            assert_eq!(page.status, StatusCode::OK, "{uri}");
+            let text = page.text();
+            assert!(
+                text.contains("Those versions are not on your path."),
+                "{uri}"
+            );
+            assert!(text.contains("Path v1 to v2"), "{uri} {text}");
+        }
+    });
+}
+
+// The profile switcher returns to the page it was used on.
+#[test]
+fn switcher_returns_to_the_new_pages() {
+    run(async {
+        let app = app().await;
+        for next in ["/", "/path", "/path/versions"] {
+            let reply = post(
+                &app.router,
+                SELECT,
+                &[("profile", "1".into()), ("next", next.into())],
+                None,
+            )
+            .await;
+            reply.assert_redirect(next);
+        }
+        let check = get(&app.router, "/path/steps/1/check", None).await;
+        assert!(
+            check
+                .tag_with(r#"name="next""#)
+                .contains(r#"value="/path""#)
+        );
+    });
+}
+
+// Internal failures in submit_check redirect to an alert instead of a 500 (story 7's
+// `finish_action`).
+#[test]
+fn submit_check_failure_shows_an_alert() {
+    run(async {
+        let app = app().await;
+        let url = format!("sqlite://{}", app.path.display());
+        let pool = sqlx::SqlitePool::connect(&url).await.expect("connect");
+        sqlx::query(
+            "CREATE TRIGGER fail_evidence BEFORE INSERT ON evidence \
+             BEGIN SELECT RAISE(ABORT, 'disk says no'); END",
+        )
+        .execute(&pool)
+        .await
+        .expect("trigger");
+        pool.close().await;
+        let reply = submit(&app, "skill:5000", "0", "").await;
+        reply.assert_redirect("/path?error=server");
+        let page = follow(&app, &reply, None).await;
+        assert_eq!(page.status, StatusCode::OK);
+        assert!(page.text().contains("Something went wrong on the server."));
+        assert!(evidence(&app).await.is_empty());
     });
 }

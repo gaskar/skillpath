@@ -5,10 +5,16 @@
 //! that shows the change; with JavaScript on the same form posts through the hydrated client.
 //! Flash alerts travel as codes in the query string and are rendered from fixed maps.
 
+pub mod check;
 pub mod gaps;
+pub mod home;
+pub mod path;
 pub mod profile;
+pub mod versions;
 
 use serde::{Deserialize, Serialize};
+
+use crate::transfer::GapKind;
 
 /// The cookie that holds the selected profile id.
 pub const PROFILE_COOKIE: &str = "profile";
@@ -41,6 +47,38 @@ pub fn created_alert(value: Option<&str>) -> Option<Flash> {
     value
         .and_then(|v| v.parse::<u32>().ok())
         .map(|n| Flash::success(format!("Path v{n} created.")))
+}
+
+/// Where a note or grade came from. Every generated block carries a `source:` badge.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Source {
+    /// The skill graph and the transfer table (the offline tutor).
+    Graph,
+    /// The LLM agent (story 4).
+    Agent,
+    /// A cached agent answer (story 4).
+    Cache,
+}
+
+impl Source {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Source::Graph => "graph",
+            Source::Agent => "agent",
+            Source::Cache => "cache",
+        }
+    }
+}
+
+/// The kind badge label and variant for a step: a transfer concept's kind, or "Skill" for a
+/// graph-skill step.
+pub fn kind_badge(kind: Option<GapKind>) -> (&'static str, &'static str) {
+    match kind {
+        Some(GapKind::Transfers) => ("Transfers", "success"),
+        Some(GapKind::FalseFriend) => ("False friend", "warning"),
+        Some(GapKind::New) => ("New", "info"),
+        None => ("Skill", "outline"),
+    }
 }
 
 /// One entry in the sidebar's profile switcher.
@@ -92,8 +130,6 @@ pub mod server {
     use axum::Router;
     use axum::extract::FromRef;
     use axum::http::{HeaderValue, header};
-    use axum::response::Redirect;
-    use axum::routing::get;
     use axum_extra::extract::CookieJar;
     use axum_extra::extract::cookie::{Cookie, SameSite};
     use leptos::config::LeptosOptions;
@@ -102,6 +138,7 @@ pub mod server {
     use thiserror::Error;
 
     use super::{PROFILE_COOKIE, ShellData, SwitcherEntry};
+    use crate::agent::Tutor;
     use crate::app::{App, shell};
     use crate::db::{Db, DbError, ProfileId, ProfileSummary};
     use crate::gap::PlanError;
@@ -163,6 +200,8 @@ pub mod server {
         pub agent_on: bool,
         pub leptos_options: LeptosOptions,
         pub stash: Stash,
+        /// Every note and grade comes through this trait (decision D4).
+        pub tutor: Arc<dyn Tutor>,
     }
 
     impl AppState {
@@ -178,6 +217,7 @@ pub mod server {
                 agent_on,
                 leptos_options,
                 stash: Stash::default(),
+                tutor: Arc::new(crate::agent::OfflineTutor),
             }
         }
     }
@@ -188,7 +228,7 @@ pub mod server {
         }
     }
 
-    /// The Leptos pages, their server functions, `/` and the static files under the site root.
+    /// The Leptos pages, their server functions and the static files under the site root.
     pub fn router(state: AppState) -> Router {
         // The route list is generated once per process: generating it renders the app in a
         // special mode, which must not overlap with page renders on the same thread.
@@ -196,7 +236,6 @@ pub mod server {
         let routes = ROUTES.get_or_init(|| generate_route_list(App)).clone();
         let options = state.leptos_options.clone();
         Router::new()
-            .route("/", get(|| async { Redirect::to("/profile") }))
             .leptos_routes(&state, routes, move || shell(options.clone()))
             .fallback(leptos_axum::file_and_error_handler::<AppState, _>(shell))
             .with_state(state)

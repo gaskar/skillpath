@@ -1,0 +1,550 @@
+//! `/path`: the path map and the selected step. Also the step views and helpers shared with
+//! `/` and the step check.
+//!
+//! Steps are addressed by their 1-based position `n` in the current version. Steps, order
+//! and states come from `path` and `progress`; notes come through the `Tutor` trait (INV-2,
+//! decision D4).
+
+use leptos::prelude::*;
+use leptos_router::hooks::use_query_map;
+use serde::{Deserialize, Serialize};
+
+use super::profile::ServerError;
+use super::{Flash, Source, kind_badge};
+use crate::app::{Actions, Nav, Shell};
+use crate::transfer::GapKind;
+use crate::ui::{
+    Alert, Badge, ButtonSize, ButtonVariant, Card, CodeBlock, LinkButton, NodeChip, SourceBadge,
+    inline_code,
+};
+
+/// The fixed error-code map for the path and check pages. Codes, never text, travel in the
+/// URL (INV-4).
+pub fn check_error(code: &str) -> Option<Flash> {
+    let message = match code {
+        "invalid" => "Pick one of the answers to this step's question. Nothing was saved.",
+        "long" => "Keep the explanation to 500 characters or fewer. Nothing was saved.",
+        "server" => "Something went wrong on the server. Nothing was saved. Try again.",
+        _ => return None,
+    };
+    Some(Flash::error(message))
+}
+
+/// A step's state as the pages show it. `Next` is the first step still to do.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum StateView {
+    Done,
+    Next,
+    Todo,
+    /// Already known; the reason names the known skill.
+    Skipped(String),
+    PendingReview,
+}
+
+impl StateView {
+    /// The badge label and variant.
+    pub fn badge(&self) -> (&'static str, &'static str) {
+        match self {
+            StateView::Done => ("Done", "success"),
+            StateView::Next => ("Next", "primary"),
+            StateView::Todo => ("To do", "outline"),
+            StateView::Skipped(_) => ("Skipped", "outline"),
+            StateView::PendingReview => ("Pending review", "warning"),
+        }
+    }
+}
+
+/// One step in a list: position, title, kind and state.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StepRow {
+    pub n: usize,
+    pub title: String,
+    pub kind: Option<GapKind>,
+    pub state: StateView,
+}
+
+/// Everything a step page shows about one step.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StepContent {
+    pub n: usize,
+    pub total: usize,
+    pub key: String,
+    pub title: String,
+    pub kind: Option<GapKind>,
+    pub state: StateView,
+    /// The known TypeScript-side skill the step builds on.
+    pub anchor: Option<String>,
+    /// The Tutor's "what differs" note and where it came from.
+    pub note: String,
+    pub source: Source,
+    pub ts_snippet: Option<String>,
+    pub rust_snippet: Option<String>,
+    pub question: String,
+    /// Graph nodes and concepts the step closes.
+    pub chips: Vec<String>,
+    pub link: Option<String>,
+}
+
+/// The `/path` page data.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PathPageData {
+    pub goal: String,
+    pub version: u32,
+    pub rows: Vec<StepRow>,
+    pub selected: Option<StepContent>,
+    /// `?step=` named no step of the current version.
+    pub bad_step: bool,
+}
+
+#[cfg(feature = "ssr")]
+pub mod server {
+    //! Step views built from the path, the evidence log and the Tutor.
+
+    use super::{PathPageData, StateView, StepContent, StepRow};
+    use crate::agent::check;
+    use crate::db::Answer;
+    use crate::path::{PathVersion, StepKey};
+    use crate::progress::{Evidence, StepProgress, StepState, derive_states, next_step};
+    use crate::web::server::{AppError, AppState, Selected, goal_label};
+
+    /// The evidence log of the selected profile and the states it gives the current version.
+    pub struct Progress {
+        pub answers: Vec<Answer>,
+        pub states: Vec<StepProgress>,
+        pub next: Option<StepKey>,
+    }
+
+    impl Progress {
+        pub fn log(&self) -> Vec<Evidence> {
+            self.answers.iter().map(|a| a.evidence.clone()).collect()
+        }
+
+        pub fn view(&self, key: &StepKey) -> StateView {
+            let state = self.states.iter().find(|p| &p.key == key).map(|p| &p.state);
+            match state {
+                Some(StepState::Done) => StateView::Done,
+                Some(StepState::Skipped(reason)) => StateView::Skipped(reason.clone()),
+                Some(StepState::PendingReview) => StateView::PendingReview,
+                Some(StepState::Todo) if self.next.as_ref() == Some(key) => StateView::Next,
+                _ => StateView::Todo,
+            }
+        }
+
+        pub fn done(&self) -> usize {
+            self.states
+                .iter()
+                .filter(|p| p.state == StepState::Done)
+                .count()
+        }
+    }
+
+    pub async fn progress(state: &AppState, sel: &Selected) -> Result<Progress, AppError> {
+        let answers = state.db.load_evidence(sel.id).await?;
+        let log: Vec<Evidence> = answers.iter().map(|a| a.evidence.clone()).collect();
+        let current = sel.history.current();
+        let states = derive_states(current, &sel.profile, &log);
+        let next = next_step(current, &states).map(|s| s.key.clone());
+        Ok(Progress {
+            answers,
+            states,
+            next,
+        })
+    }
+
+    pub fn rows(version: &PathVersion, progress: &Progress) -> Vec<StepRow> {
+        version
+            .steps
+            .iter()
+            .enumerate()
+            .map(|(i, step)| StepRow {
+                n: i + 1,
+                title: step.title.clone(),
+                kind: step.kind(),
+                state: progress.view(&step.key),
+            })
+            .collect()
+    }
+
+    /// The position (1-based) of the first step still to do.
+    pub fn next_position(version: &PathVersion, progress: &Progress) -> Option<usize> {
+        let key = progress.next.as_ref()?;
+        version
+            .steps
+            .iter()
+            .position(|s| &s.key == key)
+            .map(|i| i + 1)
+    }
+
+    /// Parses a 1-based step position; `None` when it names no step of `version`.
+    pub fn position(version: &PathVersion, text: &str) -> Option<usize> {
+        let n = text.trim().parse::<usize>().ok()?;
+        (1..=version.steps.len()).contains(&n).then_some(n)
+    }
+
+    pub async fn content(
+        state: &AppState,
+        version: &PathVersion,
+        progress: &Progress,
+        n: usize,
+    ) -> Option<StepContent> {
+        let step = version.steps.get(n.checked_sub(1)?)?;
+        let note = state.tutor.note(step).await;
+        let mut chips = vec![step.key.to_string()];
+        for id in &step.cites {
+            let chip = format!("skill:{id}");
+            if !chips.contains(&chip) {
+                chips.push(chip);
+            }
+        }
+        Some(StepContent {
+            n,
+            total: version.steps.len(),
+            key: step.key.to_string(),
+            title: step.title.clone(),
+            kind: step.kind(),
+            state: progress.view(&step.key),
+            anchor: step.anchor.as_ref().map(|(_, name)| name.clone()),
+            note: note.text,
+            source: note.source,
+            ts_snippet: step.concept.map(|c| c.ts_snippet.to_string()),
+            rust_snippet: step.concept.map(|c| c.rust_snippet.to_string()),
+            question: check(step).question,
+            chips,
+            link: step.concept.map(|c| c.link.to_string()),
+        })
+    }
+
+    pub async fn path_page(
+        state: &AppState,
+        sel: &Selected,
+        step: Option<String>,
+    ) -> Result<PathPageData, AppError> {
+        let current = sel.history.current();
+        let progress = progress(state, sel).await?;
+        let wanted = step.as_deref().map(|text| position(current, text));
+        let bad_step = matches!(wanted, Some(None));
+        let n = match wanted {
+            Some(Some(n)) => n,
+            Some(None) => 1,
+            None => next_position(current, &progress).unwrap_or(1),
+        };
+        Ok(PathPageData {
+            goal: goal_label(&state.graph, &sel.profile.goal),
+            version: current.number,
+            rows: rows(current, &progress),
+            selected: content(state, current, &progress, n).await,
+            bad_step,
+        })
+    }
+}
+
+/// The path page data for the selected profile. `step` is the raw `?step=` value.
+#[leptos::server(prefix = "/api", endpoint = "path_page")]
+pub async fn path_page(step: Option<String>) -> Result<PathPageData, ServerFnError> {
+    use super::server::{internal, selected, state};
+    async {
+        let state = state()?;
+        let sel = selected(&state).await?;
+        server::path_page(&state, &sel, step).await
+    }
+    .await
+    .map_err(internal)
+}
+
+/// The kind badge of a step.
+#[component]
+pub fn KindBadge(kind: Option<GapKind>) -> impl IntoView {
+    let (label, variant) = kind_badge(kind);
+    view! { <Badge variant=variant full=true>{label}</Badge> }
+}
+
+/// The state badge of a step.
+#[component]
+pub fn StateBadge(state: StateView) -> impl IntoView {
+    let (label, variant) = state.badge();
+    view! { <Badge variant=variant>{label}</Badge> }
+}
+
+fn link_label(link: &str) -> &'static str {
+    if link.contains("/book/") {
+        "The Rust Book"
+    } else if link.contains("rust-by-example") {
+        "Rust by Example"
+    } else {
+        "Reference"
+    }
+}
+
+/// The body of a step: title, what you know, what differs (the Tutor note), snippets, the
+/// check question when `question` is set, and the cited nodes with the reference link.
+#[component]
+pub fn StepDetails(content: StepContent, #[prop(optional)] question: bool) -> impl IntoView {
+    let StepContent {
+        title,
+        anchor,
+        note,
+        source,
+        ts_snippet,
+        rust_snippet,
+        question: text,
+        chips,
+        link,
+        ..
+    } = content;
+    let known = match &anchor {
+        Some(name) => format!("You know ({name})"),
+        None => "In TypeScript".to_string(),
+    };
+    let ts_label = anchor.clone().unwrap_or_else(|| "TypeScript".to_string());
+    let left = ts_snippet.map(|code| {
+        view! {
+            <div class="min-w-0 rounded-lg border-l-2 border-border bg-muted/50 p-3">
+                <p class="mb-2 text-xs font-semibold text-muted-foreground">{known}</p>
+                <CodeBlock label=ts_label code=code/>
+            </div>
+        }
+    });
+    let chips = chips
+        .into_iter()
+        .map(|chip| view! { <NodeChip text=chip/> })
+        .collect_view();
+    view! {
+        <div class="min-w-0 space-y-4 p-5">
+            <h2 class="text-xl font-semibold tracking-tight">{title}</h2>
+            <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+                {left}
+                <div class="min-w-0 rounded-lg border-l-2 border-primary bg-muted/50 p-3">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <p class="text-xs font-semibold text-primary">"What differs in Rust"</p>
+                        <SourceBadge name=source.as_str()/>
+                    </div>
+                    <p class="mt-1 text-sm">{inline_code(note)}</p>
+                    {rust_snippet
+                        .map(|code| {
+                            view! {
+                                <div class="mt-2">
+                                    <CodeBlock label="Rust".to_string() code=code/>
+                                </div>
+                            }
+                        })}
+                </div>
+            </div>
+            {question
+                .then(|| {
+                    view! {
+                        <div class="rounded-lg border p-3">
+                            <p class="text-xs font-semibold text-muted-foreground">"Check question"</p>
+                            <p class="mt-1 text-sm">{inline_code(text)}</p>
+                        </div>
+                    }
+                })}
+            <div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                "Closes"
+                {chips}
+                {link
+                    .map(|href| {
+                        let label = link_label(&href);
+                        view! {
+                            <span aria-hidden="true">"·"</span>
+                            <a
+                                href=href
+                                class="inline-flex max-lg:min-h-11 items-center underline underline-offset-4 hover:text-foreground"
+                            >
+                                {label}
+                            </a>
+                        }
+                    })}
+            </div>
+        </div>
+    }
+}
+
+/// The left border colour of a map tile, by kind.
+fn kind_border(kind: Option<GapKind>) -> &'static str {
+    match kind {
+        Some(GapKind::Transfers) => "border-l-success",
+        Some(GapKind::FalseFriend) => "border-l-warning",
+        Some(GapKind::New) => "border-l-info",
+        None => "border-l-border",
+    }
+}
+
+fn state_text(state: &StateView) -> &'static str {
+    match state {
+        StateView::Done => "text-success",
+        StateView::Next => "text-primary",
+        StateView::PendingReview => "text-warning",
+        _ => "text-muted-foreground",
+    }
+}
+
+/// `/path`.
+#[component]
+pub fn PathPage() -> impl IntoView {
+    let actions = expect_context::<Actions>();
+    let query = use_query_map();
+    let step = move || query.with(|q| q.get("step"));
+    let data = Resource::new(move || (actions.version(), step()), |(_, s)| path_page(s));
+    let flash = move || query.with(|q| q.get("error").and_then(|code| check_error(&code)));
+    view! {
+        <Shell nav=Nav::Path title="Path">
+            <Suspense fallback=|| view! { <p class="text-sm text-muted-foreground">"Loading..."</p> }>
+                {move || Suspend::new(async move {
+                    match data.await {
+                        Ok(page) => view! { <PathBody page=page flash=flash()/> }.into_any(),
+                        Err(_) => view! { <ServerError/> }.into_any(),
+                    }
+                })}
+            </Suspense>
+        </Shell>
+    }
+}
+
+#[component]
+fn PathBody(page: PathPageData, flash: Option<Flash>) -> impl IntoView {
+    let PathPageData {
+        goal,
+        version,
+        rows,
+        selected,
+        bad_step,
+    } = page;
+    let count = rows.len();
+    let selected_n = selected.as_ref().map(|s| s.n);
+    let tiles = rows
+        .into_iter()
+        .map(|row| {
+            let (label, _) = row.state.badge();
+            let current = Some(row.n) == selected_n;
+            let ring = if current { "ring-2 ring-ring" } else { "shadow-sm" };
+            let tone = match row.state {
+                StateView::Done | StateView::Skipped(_) => "bg-muted/60",
+                _ => "bg-card",
+            };
+            let class = format!(
+                "flex min-h-14 flex-col justify-center rounded-md border border-l-4 px-3 py-1.5 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {} {tone} {ring}",
+                kind_border(row.kind)
+            );
+            let (kind, _) = kind_badge(row.kind);
+            let aria = format!("Step {}, {}, {}, {label}", row.n, row.title, kind);
+            let skipped = match &row.state {
+                StateView::Skipped(reason) => Some(reason.clone()),
+                _ => None,
+            };
+            let title_class = if skipped.is_some() {
+                "text-sm leading-tight line-through"
+            } else {
+                "text-sm leading-tight"
+            };
+            view! {
+                <li class="min-w-0">
+                    <a
+                        href=format!("/path?step={}", row.n)
+                        class=class
+                        aria-label=aria
+                        aria-current=current.then_some("step")
+                    >
+                        <span class=format!("text-[11px] font-semibold {}", state_text(&row.state))>
+                            {format!("{} · {label}", row.n)}
+                        </span>
+                        <span class=title_class>{row.title}</span>
+                        {skipped.map(|r| view! { <span class="text-[11px] text-muted-foreground">{r}</span> })}
+                    </a>
+                </li>
+            }
+        })
+        .collect_view();
+    let body = match selected {
+        None => view! {
+            <Card>
+                <div class="p-5 text-sm">
+                    <p>"No steps yet. "</p>
+                    <a href="/gaps" class="font-medium text-primary underline-offset-4 hover:underline">
+                        "Add gaps."
+                    </a>
+                </div>
+            </Card>
+        }
+        .into_any(),
+        Some(content) => {
+            let n = content.n;
+            let total = content.total;
+            let kind = content.kind;
+            let state = content.state.clone();
+            let check = format!("/path/steps/{n}/check");
+            view! {
+                <Card>
+                    <div id=format!("step-{n}") class="flex flex-wrap items-center gap-2 border-b px-5 py-3">
+                        <span class="text-xs text-muted-foreground">{format!("Step {n} of {total}")}</span>
+                        <KindBadge kind=kind/>
+                        <StateBadge state=state/>
+                    </div>
+                    <StepDetails content=content question=true/>
+                    <div class="flex flex-wrap gap-2 border-t px-5 py-3">
+                        <a href=check class=crate::ui::button_classes(ButtonVariant::Default, ButtonSize::Default)>
+                            "Answer the check question"
+                        </a>
+                    </div>
+                </Card>
+            }
+            .into_any()
+        }
+    };
+    view! {
+        <div class="mb-6 flex flex-wrap items-end gap-3">
+            <div class="min-w-0 flex-1">
+                <h1 class="text-2xl font-semibold tracking-tight">"Your path"</h1>
+                <p class="mt-1 text-sm text-muted-foreground">
+                    {format!("{goal} · version {version} · {count} steps · prerequisites first")}
+                </p>
+            </div>
+            <LinkButton href="/path/versions" variant=ButtonVariant::Outline size=ButtonSize::Sm>
+                "Versions"
+            </LinkButton>
+        </div>
+        {flash
+            .map(|f| {
+                view! {
+                    <div class="mb-6">
+                        <Alert variant=f.variant>{f.message}</Alert>
+                    </div>
+                }
+            })}
+        {bad_step
+            .then(|| {
+                view! {
+                    <div class="mb-6">
+                        <Alert variant="destructive">
+                            "That step is not on your path. Showing the first step."
+                        </Alert>
+                    </div>
+                }
+            })}
+        <div class="space-y-4">
+            <div class="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                <span class="inline-flex items-center gap-1">
+                    <span class="h-3 w-1 rounded-sm bg-warning" aria-hidden="true"></span>
+                    "False friend"
+                </span>
+                <span class="inline-flex items-center gap-1">
+                    <span class="h-3 w-1 rounded-sm bg-info" aria-hidden="true"></span>
+                    "New"
+                </span>
+                <span class="inline-flex items-center gap-1">
+                    <span class="h-3 w-1 rounded-sm bg-success" aria-hidden="true"></span>
+                    "Transfers"
+                </span>
+                <span class="inline-flex items-center gap-1">
+                    <span class="h-3 w-1 rounded-sm bg-border" aria-hidden="true"></span>
+                    "Skill"
+                </span>
+                <span class="ml-auto">"In order: prerequisites first"</span>
+                <SourceBadge name="graph"/>
+            </div>
+            <ol class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3" aria-label="Path map">
+                {tiles}
+            </ol>
+            {body}
+        </div>
+    }
+}

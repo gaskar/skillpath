@@ -81,6 +81,18 @@ Copy the block below once per decision.
 - **Commits:** `547497b`
 - **Looking back:** *(to fill in at the end)*
 
+### D4. Our own `Tutor` trait, with `OfflineTutor` now and `ClaudeTutor` behind it later
+
+- **When:** day 1
+- **Area:** architecture, agent
+- **Context:** step notes and check grades must work with no API key, and the agent feature later needs a bounded tool loop with conversation memory, streaming and a graph fallback (tech evaluation, Revision 2). The web layer should not care which one answers.
+- **Options considered:** a LangChain port (langchain-rust); rig-core behind a thin wrapper; our own `Tutor` trait over `reqwest`, with the tool loop written by us.
+- **Choice:** our own object-safe `Tutor` trait (`note`, `grade`, boxed `Send` futures, infallible, every result labelled with a `Source`), held in the app state as `Arc<dyn Tutor>`. `OfflineTutor` ships now: notes from the transfer table's "what differs" text, grades from its answer index, and a self-check for graph-skill steps, all `source: graph`. `ClaudeTutor` with the bounded loop (at most 4 read-only tool rounds, then one structured `TutorReply`) comes in story 4 behind the same trait. The trait and both tutors compile only into the server, never into the WASM bundle.
+- **Why:** it scored 4.5 against rig-core's 3.4 in the evaluation: the failure mapping and the domain types are code we write anyway, one call per action needs no framework, and we found no ready-made bounded agent runner in rig-core. The trait keeps rig-core addable later. Trade-off: we write the request and response types, the repair retry and the loop ourselves.
+- **Agent's role:** the agent wrote the trait, `OfflineTutor` and the step check pages from the story plan, which fixed the trait shape, the self-check for steps with no transfer concept and the rule that steps, order and states come from the planner (INV-2). A grep in the acceptance criteria checks that the web layer names `OfflineTutor` only where the app state is built.
+- **Commits:** *(this story's commit, filled in after it lands)*
+- **Looking back:** *(to fill in at the end)*
+
 ### D5. SQLite through sqlx, with runtime queries and append-only version rows
 
 - **When:** day 1
