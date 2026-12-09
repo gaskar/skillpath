@@ -3,6 +3,8 @@ name = "skillpath"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.100"
+description = "A differences course from TypeScript to Rust: skill profile, gap analysis, a versioned learning path and an LLM Tutor with offline fallbacks"
+license = "MIT"
 
 [lib]
 crate-type = ["cdylib", "rlib"]

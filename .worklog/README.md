@@ -39,11 +39,9 @@ The first command should list the commits for that decision. The second should s
 | Interface (API, CLI, UI, other) | Web UI, server-rendered with Leptos and hydrated in WASM |
 | Coding agent(s) and model(s) | Claude Code with Claude Opus 5.5, driven by BMad |
 | LLM used in the agent feature | Claude Opus 5.5 (`claude-opus-5-5`) via the Messages API, called over reqwest |
-| Extensions built, if any | None yet |
+| Extensions built, if any | Tutor chat panel (streamed replies with tool rows, dry-run proposal cards with Accept and Reject, quiz before skip), offline slash commands, Cmd+K command dialog and `/palette`, "why the path changed" note on accepted proposals, stale-but-labelled cached agent notes, every action working with JavaScript off |
 
 ## Decisions
-
-Copy the block below once per decision.
 
 ### D1. Leptos full-stack SSR with hydration on axum for the UI
 
@@ -55,7 +53,7 @@ Copy the block below once per decision.
 - **Why:** it is the only Leptos shape that keeps INV-5: the server renders full HTML and forms post as plain forms without JS, and the WASM bundle only enhances them. CSR leaves a blank page with JS off; islands had more unknowns overnight. Trade-offs: two builds per change, `cargo run` alone no longer builds the client (the run command is `cargo leptos serve` after two install commands), and hydration mismatches are a new class of bug.
 - **Agent's role:** the agent ported story 2's pages and tests to Leptos behind a 60-minute fallback gate (passed after about 20 minutes: `/profile` served from the shared `Db`, one `ActionForm` saving with JS off and on). It chose an opaque server-side stash so a rejected form keeps its values and field errors after a plain-form redirect, and added one retry on a path-version number conflict. I set the gate, the pinned versions and the rule that story 2's `Db`, validation messages and flash codes stay unchanged.
 - **Commits:** `77c0ca1`, `96a2649`, `1ac696d`
-- **Looking back:** *(to fill in at the end)*
+- **Looking back:** same choice. Leptos SSR kept the JS-off baseline and let the whole UI be Rust; the cost was build size and time (a 3.4 GB rlib until large views ended in `.into_any()`) and one class of SSR hang from two `Suspense` blocks reading one resource. Next time I'd start on Leptos on day 1 instead of porting askama pages.
 
 ### D2. Graph-first deterministic planner, with the LLM as enrichment only
 
@@ -67,7 +65,7 @@ Copy the block below once per decision.
 - **Why:** deterministic output is testable, works offline and can't hallucinate a skill. The table can't fail at runtime because it is compiled in. Trade-off: the table is hand-written, so coverage is limited to what we wrote.
 - **Agent's role:** the agent wrote the core and its unit tests from the approved story plan, which fixed the boundaries (no web, DB or LLM in this layer) and the "known at level 3" threshold.
 - **Commits:** `547497b`
-- **Looking back:** *(to fill in at the end)*
+- **Looking back:** same choice. Every capability demos offline, and the tests pin gaps and paths exactly. The limit showed in the demo: a free-text Project goal that is not a graph skill name has no path offline, so the agent is needed to map it.
 
 ### D3. Graft a Rust node onto the skill graph at load time
 
@@ -79,7 +77,7 @@ Copy the block below once per decision.
 - **Why:** the provided data stays byte-identical, and the graft is one documented place in `graph.rs`. A parent edge to C++ or Golang would have made those languages gaps for every Rust learner, which is wrong for a TypeScript developer.
 - **Agent's role:** the open question from planning (which edges connect Rust) was settled in the story plan as root plus related links; the agent implemented it and the file-hash test.
 - **Commits:** `547497b`
-- **Looking back:** *(to fill in at the end)*
+- **Looking back:** same choice. The graft is one place in `graph.rs` and the file-hash test never failed. A richer graph link (Rust under a systems-language parent) would read better on the gaps page.
 
 ### D4. Our own `Tutor` trait, with `OfflineTutor` and a hand-written bounded loop in `ClaudeTutor`
 
@@ -90,8 +88,8 @@ Copy the block below once per decision.
 - **Choice:** our own object-safe `Tutor` trait (`note`, `grade`, `review`, `suggest_goal`, `status`; boxed `Send` futures, infallible, every result labelled with a `Source` and, on failure, a fixed `Notice`), held in the app state as `Arc<dyn Tutor>`. `OfflineTutor`: notes from the transfer table's "what differs" text, grades from its answer index, a self-check for graph-skill steps, all `source: graph`. `ClaudeTutor` (story 4): a hand-written loop over `POST /v1/messages` (headers `x-api-key`, `anthropic-version: 2026-10-21`; body `model: claude-opus-5-5`, `max_tokens: 2000`, `system`, `messages`, 11 read-only `tools`, `tool_choice` `auto` then `none`, `output_config: {effort: "low"}`; no `thinking` field, since thinking is always on for this model and disabling it is a 400). At most 4 tool rounds, then one final call with `tool_choice: none`; assistant content, thinking blocks included, goes back unchanged and all tool results of a round go in one user message. The final text is parsed with serde as one `TutorReply` (answer, quiz or proposal); malformed text gets one repair call. Each call gets `min(8 s, time left)` inside a 20 s turn budget; a failed round falls back to one call with no tools carrying the tool results pre-fetched for the intent. Failures map to `AgentError { Timeout, RateLimited, Upstream, BadJson }` and then to a labelled graph or `cache` answer. `AGENT_FAULT=timeout|badjson` forces those paths with no network. Structured outputs (`output_config.format`) were left out: the live request could not be checked overnight, a schema mistake would 400 every call, and serde plus the repair retry covers bad JSON. The trait, both tutors and reqwest compile only into the server, never into the WASM bundle. Story 5 adds `chat` to the trait: a turn (`Intent::Chat`) through the same loop and fallbacks, carrying the last 6 thread items as `role: text` lines, the selected step and the edits rejected in the thread, ending in a `ChatOut` (answer, or a proposal of exactly one `add`/`remove`/`goal` edit in the `dry_run` grammar, kept only when its ids are in the graph, its dry run succeeds and it was not rejected; otherwise its text is shown as an answer). Each tool call reports a row (name, short args, result, ms) to an optional event sink as it finishes. Every chat failure, and `OfflineTutor`, use one `graph_chat` answer. The panel streams a turn from the axum route `GET /chat/stream/{msg}` as server-sent events (`tool`, `token`, `error`, `done`; always 200); the Messages API call itself stays non-streaming and the validated reply is pseudo-streamed in word chunks about 25 ms apart, since a streaming event parser could not be checked without a key. With JavaScript off the composer posts as a plain form and the turn runs in the request. Leptos streaming server functions were not used.
 - **Why:** it scored 4.5 against rig-core's 3.4 in the evaluation: the failure mapping and the domain types are code we write anyway, one call per action needs no framework, and we found no ready-made bounded agent runner in rig-core. The trait keeps rig-core addable later. Trade-off: we write the request and response types, the repair retry and the loop ourselves.
 - **Agent's role:** the agent wrote the trait, `OfflineTutor` and the step check pages from the story plan, which fixed the trait shape, the self-check for steps with no transfer concept and the rule that steps, order and states come from the planner (INV-2). A grep in the acceptance criteria checks that the web layer names `OfflineTutor` only where the app state is built. In story 4 the agent checked the model id and request shape against the bundled Claude API reference (H4), wrote `ClaudeTutor`, the tools and the Messages API types, and verified the loop with a scripted fake model and the faults with `AGENT_FAULT` in the browser. Spike (H1 to H5) against the live API: **not run: no key overnight, user to try in the morning**. H2 (every failure maps to an `AgentError`) and H3 (a canary key never reaches the logs or the database) were checked without a key; H5's fallback, the single call with pre-fetched results, ships alongside the loop. No switch to rig-core. In story 5 the agent wrote the chat turn, the SSE handler, the slash commands and the panel from the story plan, chose the pseudo-stream over parsing streamed API events, and verified the chat with a scripted fake model, `AGENT_FAULT=timeout` and an in-browser stream; the live-key chat check was **not run: no key overnight, user to try in the morning**.
-- **Commits:** `f002cee`, `e004f51`, `f1a7385`, `526accb`, `98dc582`
-- **Looking back:** *(to fill in at the end)*
+- **Commits:** `f002cee`, `e004f51`, `f1a7385`, `526accb`, `98dc582`, `0da693a`
+- **Looking back:** same choice. Owning the loop made every failure path testable with a scripted model and `AGENT_FAULT`, which is what the demo shows. The gap: the live API was never called overnight, so the request shape is checked only against the docs. I'd get a key into the loop on day 1.
 
 ### D5. SQLite through sqlx, with runtime queries and append-only version rows
 
@@ -102,8 +100,8 @@ Copy the block below once per decision.
 - **Choice:** one SQLite file, `skillpath.db`, opened with `mode=rwc`. Migrations are embedded with `sqlx::migrate!()`; queries are runtime-checked. A path version is stored as `(profile_id, number, goal, gaps)` with goal and gaps as serde JSON, and rebuilt with `PathVersion::build`. Version rows are insert-only. An empty database is seeded with "Sam (demo)" and path v1. Gap edits and goal changes append a version; skill edits and a save with an unchanged goal do not.
 - **Why:** zero setup and a clone builds with no `DATABASE_URL`. Storing only the inputs to the deterministic builder keeps rows small and the history honest. Trade-off: SQL typos surface in tests rather than at compile time, so every query is covered by `tests/web.rs`.
 - **Agent's role:** the agent wrote the schema, `Db` and the restart test from the plan, which fixed runtime queries and the append-only rule, and settled story 1's deferred question (an unchanged goal appends nothing).
-- **Commits:** *(this story's commit, filled in after it lands)*
-- **Looking back:** *(to fill in at the end)*
+- **Commits:** `422454f`
+- **Looking back:** same choice. Zero setup held up through six stories and four migrations; runtime queries were fine because `tests/web.rs` touches every one. Accept writes three rows without a shared transaction, a known small gap.
 
 ### D6. Versioned path with a rebase diff and progress derived from evidence
 
@@ -115,27 +113,12 @@ Copy the block below once per decision.
 In story 5 a Tutor proposal is one stored `PathEdit` (`AddGap`, `RemoveGap` or `ChangeGoal`) with the version it was dry-run against; Accept applies it through the same `commit_version` as the forms. Chat items, proposals and decisions are insert-only rows: a proposal's status is its latest decision row, and a pending proposal on an older version is out of date until re-checked.
 - **Why:** carry-over needs no copying, earlier versions never change, and the same `PathEdit` serves forms and Tutor proposals. Trade-off: states are recomputed on every render, which is cheap at this size.
 - **Agent's role:** the agent implemented versions, diff and derived states from the plan. Which steps to skip was a product call made during the build: a false friend is not "known" even when its TypeScript anchor is, so only `Transfers` concepts with a known anchor are skipped.
-- **Commits:** `547497b`, `f002cee`, `526accb`, `98dc582`
-- **Looking back:** *(to fill in at the end)*
-
----
-
-### Example
-
-*Delete this example before you submit.*
-
-### D1. Use one shared formatter config instead of editor defaults
-
-- **When:** day 1
-- **Area:** tooling
-- **Context:** files written by the agent and by me were formatted differently, which made diffs noisy.
-- **Options considered:** rely on editor defaults; add a formatter with a config file in the repo.
-- **Choice:** a formatter with a config file, run before every commit.
-- **Why:** clean diffs make the agent's changes easier to review. Trade-off: one extra setup step.
-- **Agent's role:** I asked the agent to add the config and reformat the repo, then checked that only whitespace changed.
-- **Commits:** `a1b2c3d`, `e4f5a6b`
-- **Looking back:** same choice. I'd set it up before the first commit next time.
+- **Commits:** `547497b`, `f002cee`, `526accb`, `98dc582`, `0da693a`
+- **Looking back:** same choice. Append-only versions plus derived states made carry-over, the diff page and Tutor proposals one mechanism. Recomputing states on every render cost nothing at this size.
 
 ## Anything else
 
-Optional: known limitations, shortcuts you took because of the five-day window, or what you'd build next.
+- **Live key untested.** No API key was available overnight, so `ClaudeTutor` ran only against a scripted fake model and `AGENT_FAULT=timeout|badjson`. The live checks (an `agent` note, a graded explanation, goal skills, a streamed chat answer) are left for the morning.
+- **Demo video** recorded by a Playwright script (`scripts/demo/record.sh`) from the release build in offline mode plus the two fault runs; the narration is in `docs/demo-script.md` and is read over it.
+- **Parked:** the Tutor Stop button, the rate-limit send queue, "Not sent", "Restore v{n-1}", accepting unknown skill ids, profile proposals from a package.json or CV, profile lint, placement quiz, compiler-error questions, circuit breaker, readiness score.
+- **Next:** call the live API in CI with a small budget, a shared transaction for Accept, and a Tab focus trap in the Cmd+K dialog.

@@ -6,8 +6,10 @@ goal and gives you a short path that marks each step as one of three kinds: a co
 that transfers, a "false friend" that looks the same but behaves differently, or
 genuinely new ground.
 
-> Status: in progress for the Proxify hackathon "Go beyond your stack". The sections below
-> describe the target design. Items marked *(planned)* are not built yet.
+> Status: built for the Proxify hackathon "Go beyond your stack". All five core capabilities
+> and the Tutor chat are built and tested; the live API key path is the one part not yet run
+> against the real API (see [Morning checklist](#morning-checklist-person)). Demo:
+> [video](docs/demo/skillpath-demo.mp4) and [script](docs/demo-script.md).
 
 ## Stack
 
@@ -194,6 +196,68 @@ the way a browser with JavaScript off sends them:
 Every `POST` test asserts a redirect and its `Location`, because every action works with
 JavaScript off.
 
+## Demo
+
+- Video (3:00 or less, screen only, no narration track): [docs/demo/skillpath-demo.mp4](docs/demo/skillpath-demo.mp4)
+- Narration and storyboard with timestamps: [docs/demo-script.md](docs/demo-script.md)
+
+The video was recorded from the release build with no API key: one run in offline mode and
+one run each with `AGENT_FAULT=timeout` and `AGENT_FAULT=badjson`. To record it again (needs
+ffmpeg, node and a global `npm i -g playwright` with Chromium; this is tooling, not part of the
+app build):
+
+```sh
+scripts/demo/record.sh              # cargo leptos build --release, then record and encode
+SKIP_BUILD=1 scripts/demo/record.sh # reuse the release build
+```
+
+It serves on port 3100 from a scratch directory with a fresh database per run, so your own
+`skillpath.db` is not touched, and writes `docs/demo/skillpath-demo.mp4`. A release build makes cargo-leptos
+download `wasm-opt`; with no network that step fails after the WASM bundle is written, and the
+script then builds the server with `cargo build --release --no-default-features --features ssr` and records with the
+unoptimised bundle (that is how the committed video was made).
+
+## Pre-submit checklist
+
+Run from the repository root; each line says what to expect.
+
+```sh
+# Every decision D1-D6 has at least one tagged commit (one line each)
+for d in 1 2 3 4 5 6; do git log --grep="Decision: D$d" --oneline | head -1; done
+# The decision log grew over several commits
+git log --oneline -- .worklog/README.md
+# Under 200 lines, and the template example is gone (expect 0)
+wc -l .worklog/README.md
+grep -c "Delete this example" .worklog/README.md
+# Scrub: no home paths, emails or keys in tracked files (review any hit)
+git grep -nE '/[U]sers/|/home/[a-z]|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}|sk-[a]nt' -- . ':!Cargo.lock'
+# Crate metadata: description, license and rust_version are set
+cargo metadata --no-deps --format-version 1 | grep -o '"description":[^,]*\|"license":[^,]*\|"rust_version":[^,]*'
+# No README markers for unbuilt features (expect no output)
+grep -n "[(]planned[)]" README.md
+# Tests and lints
+cargo test --features ssr
+cargo clippy --all-targets --features ssr -- -D warnings
+cargo clippy --features hydrate --target wasm32-unknown-unknown -- -D warnings
+```
+
+## Morning checklist (person)
+
+These steps need a person and were not done by the overnight agent run:
+
+1. Watch `docs/demo/skillpath-demo.mp4` while reading `docs/demo-script.md` aloud; time it and
+   write the result on the rehearsal line in the script. Re-record with your voice if you want
+   narration in the file.
+2. Upload the video (YouTube, Vimeo or Loom) and replace the video link under [Links](#links)
+   with the hosted URL.
+3. Try the live key: `ANTHROPIC_API_KEY=... cargo leptos serve` (exported in the shell, never in a
+   file), open a path step and check an `agent` note, grade an explanation, and ask the Tutor a
+   question to see tool rows and an `agent` answer.
+4. If you submit Claude Code session logs, export them yourself and scrub local paths, emails
+   and account IDs first (run the scrub grep above over the exported files).
+5. Run the pre-submit checklist, push, and submit the form on the challenge page with stack
+   **Rust** before Wed 9 Dec 09:00 CET.
+
 ## Repository layout
 
 | Path | Contents |
@@ -216,6 +280,11 @@ JavaScript off.
 | `static/` | `input.css` (shadcn tokens, light and dark) and the generated `app.css`, served by cargo-leptos |
 | `tailwind.config.js` | Tailwind v3 config for the standalone CLI: colours mapped to the shadcn CSS variables |
 | `tests/web.rs` | Integration tests for the pages, server functions and storage |
+| `AGENTS.md` | Guidance for coding agents: module layout, idioms, invariants, run and test commands |
+| `LICENSE` | MIT licence |
+| `docs/demo-script.md` | The demo storyboard with timestamps and the narration to read |
+| `docs/demo/` | The recorded demo video |
+| `scripts/demo/` | Tooling: `record.sh` and the Playwright `record.mjs` that record the demo video |
 | `skills.json` | The skill graph supplied with the challenge |
 | `STACK_TIERS.md` | The stack tiers table from the challenge |
 | `docs/CHALLENGE.md` | The original challenge brief and rules |
@@ -226,8 +295,10 @@ JavaScript off.
 ## Links
 
 - Challenge brief: [docs/CHALLENGE.md](docs/CHALLENGE.md)
+- Agent guide: [AGENTS.md](AGENTS.md)
+- Demo script: [docs/demo-script.md](docs/demo-script.md)
 - Decision log: [.worklog/README.md](.worklog/README.md)
 - UX mockups (shadcn look, desktop-first, Tutor chat): [_bmad-output/ux-mockups-v2/index.html](_bmad-output/ux-mockups-v2/index.html)
 - Build plan, one epic with six stories in build order: [_bmad-output/epic-skillpath/epic-skillpath.md](_bmad-output/epic-skillpath/epic-skillpath.md)
 - Agent library evaluation (decision D4): [_bmad-output/tech-evaluation-agent-library/tech-evaluation-agent-library.md](_bmad-output/tech-evaluation-agent-library/tech-evaluation-agent-library.md)
-- Demo video: *(to be added)*
+- Demo video: [docs/demo/skillpath-demo.mp4](docs/demo/skillpath-demo.mp4) (replace with the hosted link after upload)
