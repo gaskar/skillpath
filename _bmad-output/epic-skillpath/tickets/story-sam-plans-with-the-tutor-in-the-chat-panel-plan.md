@@ -3,16 +3,16 @@ title: 'Sam plans with the Tutor in the chat panel'
 type: feature
 ticket: '5'
 created: '2026-12-09'
-status: in-progress
+status: built
 baseline_revision: 'a4f4bc48c8575b2ea241233f82f1fa0789849e67'
 route: full
 route_source: auto
 risk: medium
-review: ''
-review_source: ''
-lenses_ran: []
+review: quick
+review_source: pinned
+lenses_ran: [quick]
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - _bmad-output/epic-skillpath/tickets/story-sam-plans-with-the-tutor-in-the-chat-panel.md
   - _bmad-output/epic-skillpath/tickets/story-the-tutor-personalises-and-grades-through-claude-and-degrade-plan.md
@@ -105,17 +105,17 @@ deferred: []
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `migrations/0004_chat.sql`, `src/db.rs` -- tables and methods above; unit-or-integration test REQ-39 (reopen on the same file).
-- [ ] `src/chat.rs` -- parser, handlers, proposal builder with graph summary note ("Goal changes from {a} to {b}: k kept, i inserted, d dropped, c done carried over."), palette search; unit tests for each command, defaults, usage errors.
-- [ ] `src/agent/{mod,claude,tools}.rs` -- `chat` on the trait, `graph_chat`, `Intent::Chat`, event sink, memory (last 6 items rendered as `role: text` lines, oldest first), rejected-edit list in the prompt and a server-side duplicate filter, proposal validation (all ids in the graph, `dry_run` Ok, exactly one edit). Unit tests with `ScriptedModel`: REQ-38 (9-item thread -> request holds items 4-9 and the context, not 1-3), tool events emitted per tool, invalid proposal -> no proposal, rejected duplicate -> no proposal, timeout fault -> graph reply with notice.
-- [ ] `src/web/chat.rs`, `src/web/mod.rs` -- server fns, SSE handler (events `tool` JSON row, `token` text chunks of ~3-6 words, `error` notice message, `done` JSON `{item}`), the JS-off path (`stream=0`: run the turn inside `send_message`, store items, redirect), JS-on path (`stream=1` set by the hydrated composer: store the user item only, return its id; the panel opens `EventSource`).
-- [ ] `src/app.rs`, `src/ui.rs`, `src/web/path.rs`, `src/web/home.rs`, `src/web/versions.rs` -- panel, Sheet, entry links, palette route and dialog, change note. Copy markup from `07-chat-states.html` and `08-command-palette.html`.
-- [ ] Hydrate side: `TutorPanel` reads the stream with `web_sys::EventSource` under `#[cfg(feature = "hydrate")]`; Cmd/Ctrl+K opens `CommandDialog` (`role="dialog"`, `listbox`/`option`, `aria-selected`, Esc closes, Enter runs the selected row) using `palette_results`.
-- [ ] `tests/web.rs` -- one integration test per matrix row not covered by unit tests (REQ-30, REQ-31 SSE ok and failure via `oneshot` on `/chat/stream/{id}`, REQ-31 no-JS, REQ-33/34 plain posts with one version only, REQ-34 not re-proposed, REQ-35, REQ-36, REQ-40, REQ-41, REQ-37 palette page, INV-1, INV-4); `every_post_answers_with_a_redirect` includes the new server fns. Existing tests stay green.
-- [ ] `static/app.css` -- regenerate with `bin/tailwindcss` (story 7 command in README).
-- [ ] Browser checks on port 3100 (never 3000), single default target dir, fresh DB copy: JS on and off, no key and `AGENT_FAULT=timeout`; widths 1440, 1024 and 390 (`scrollWidth == innerWidth`); Tutor is a Sheet below 1280; no hydration warning in the console; Cmd+K opens the dialog and typing "own" lists Ask, commands, the Ownership go-to.
-- [ ] `README.md`, `.worklog/README.md` -- INV-8, INV-9; record the live-key chat check as "not run: no key overnight, user to try in the morning".
-- [ ] Commit code, migration, CSS, README and worklog together with trailers `Decision: D4` and `Decision: D6`.
+- [x] `migrations/0004_chat.sql`, `src/db.rs` -- tables and methods above; unit-or-integration test REQ-39 (reopen on the same file).
+- [x] `src/chat.rs` -- parser, handlers, proposal builder with graph summary note ("Goal changes from {a} to {b}: k kept, i inserted, d dropped, c done carried over."), palette search; unit tests for each command, defaults, usage errors.
+- [x] `src/agent/{mod,claude,tools}.rs` -- `chat` on the trait, `graph_chat`, `Intent::Chat`, event sink, memory (last 6 items rendered as `role: text` lines, oldest first), rejected-edit list in the prompt and a server-side duplicate filter, proposal validation (all ids in the graph, `dry_run` Ok, exactly one edit). Unit tests with `ScriptedModel`: REQ-38 (9-item thread -> request holds items 4-9 and the context, not 1-3), tool events emitted per tool, invalid proposal -> no proposal, rejected duplicate -> no proposal, timeout fault -> graph reply with notice.
+- [x] `src/web/chat.rs`, `src/web/mod.rs` -- server fns, SSE handler (events `tool` JSON row, `token` text chunks of ~3-6 words, `error` notice message, `done` JSON `{item}`), the JS-off path (`stream=0`: run the turn inside `send_message`, store items, redirect), JS-on path (`stream=1` set by the hydrated composer: store the user item only, return its id; the panel opens `EventSource`).
+- [x] `src/app.rs`, `src/ui.rs`, `src/web/path.rs`, `src/web/home.rs`, `src/web/versions.rs` -- panel, Sheet, entry links, palette route and dialog, change note. Copy markup from `07-chat-states.html` and `08-command-palette.html`.
+- [x] Hydrate side: `TutorPanel` reads the stream with `web_sys::EventSource` under `#[cfg(feature = "hydrate")]`; Cmd/Ctrl+K opens `CommandDialog` (`role="dialog"`, `listbox`/`option`, `aria-selected`, Esc closes, Enter runs the selected row) using `palette_results`.
+- [x] `tests/web.rs` -- one integration test per matrix row not covered by unit tests (REQ-30, REQ-31 SSE ok and failure via `oneshot` on `/chat/stream/{id}`, REQ-31 no-JS, REQ-33/34 plain posts with one version only, REQ-34 not re-proposed, REQ-35, REQ-36, REQ-40, REQ-41, REQ-37 palette page, INV-1, INV-4); `every_post_answers_with_a_redirect` includes the new server fns. Existing tests stay green.
+- [x] `static/app.css` -- regenerate with `bin/tailwindcss` (story 7 command in README).
+- [x] Browser checks on port 3100 (never 3000), single default target dir, fresh DB copy: JS on and off, no key and `AGENT_FAULT=timeout`; widths 1440, 1024 and 390 (`scrollWidth == innerWidth`); Tutor is a Sheet below 1280; no hydration warning in the console; Cmd+K opens the dialog and typing "own" lists Ask, commands, the Ownership go-to.
+- [x] `README.md`, `.worklog/README.md` -- INV-8, INV-9; record the live-key chat check as "not run: no key overnight, user to try in the morning".
+- [x] Commit code, migration, CSS, README and worklog together with trailers `Decision: D4` and `Decision: D6`.
 
 **Acceptance Criteria:**
 - REQ-36: WHILE no key is set, the Tutor panel shall show the "Offline mode" info box and the placeholder "Type / for commands, or search your path".
@@ -143,6 +143,18 @@ deferred: []
 ## Plan Change Log
 
 ## Review Triage Log
+
+### 2026-12-09 — Review pass
+- verdicts: 8 findings — high 0, medium 3, low 5, false 0, maybe-false 0
+- findings:
+  - `[low]` `[patch]` `526accb` has a blank line between the `Decision:` lines and `Co-Authored-By`, so git does not parse D4/D6 as trailers (INV-9) — history not rewritten; fix commits `98dc582` and `ff5f18e` end with `Decision: D4`, `Decision: D6`, `Co-Authored-By` in one trailer block (checked with `%(trailers:key=Decision)`).
+  - `[medium]` `[patch]` Accept checked staleness against the request-start history and `commit_version` re-applied the edit on a newer head after a version collision, so a racing form edit or a second Accept could create a version the learner never saw (REQ-35, INV-7) — under the claim, Accept re-reads the proposal and history, checks `base_version`, applies and stores once; a collision is `stale`; test `racing_accepts_create_one_version` (98dc582).
+  - `[medium]` `[patch]` a streamed question whose EventSource never ran stayed with no reply and no Retry (INV-4) — such a question now shows "No reply yet." with a Retry form; test `an_unstreamed_question_offers_retry` (98dc582).
+  - `[medium]` `[patch]` Retry, `/retry` and the stream ran turns again for answered messages and slash-command messages (duplicate replies; stream on a command message ran the agent) — one `needs_answer` helper checked under the claim; failure cards hide Retry once answered; test `retry_and_stream_only_for_unanswered_questions` (98dc582).
+  - `[low]` `[patch]` a failed re-check still recorded `Rechecked`, so the old card pointed at a newer proposal that did not exist (REQ-35) — `Rechecked` is appended only when a fresh card is stored (98dc582).
+  - `[low]` `[patch]` the change note was keyed on `to` only, so multi-version ranges showed one version's note (REQ-41) — shown only when `from + 1 == to` (98dc582).
+  - `[low]` `[patch]` `back_to` kept other pages' one-shot flash codes, re-showing old alerts after a chat post — it also strips `error`, `result`, `saved`, `new`, `invalid` (98dc582).
+  - `[low]` `[patch]` two concurrent answers to one quiz both passed the answered-once check — `answer_quiz` takes a claim on the quiz item and re-checks under it; test `racing_quiz_answers_store_one` (98dc582).
 
 ## Design Notes
 
@@ -173,3 +185,37 @@ deferred: []
 - Port 3100, `AGENT_FAULT=timeout`, JS on: send a question; tool rows and graph text stream, the failure line and Retry show; no console hydration warning.
 - Widths 1440, 1024, 390 on `/` and `/path`: Tutor docked at 1440, Sheet at 1024 and 390, no horizontal scroll.
 - Live key (person, morning): ask about a step and see tool rows and a streamed `agent` answer; ask for an axum focus and accept.
+
+## Auto Run Result
+
+Status: built
+
+**Summary:** The Tutor is a docked chat panel (right column from 1280 px, a right-side Sheet below) in story 7's shell, with a thread per profile stored in insert-only tables. Plain questions run a `Tutor::chat` turn through story 4's bounded loop with the last 6 thread items, the step context and the rejected edits; tool rows and the reply stream over `GET /chat/stream/{msg}` (`tool`, `token`, `error`, `done`), read with `EventSource` when JavaScript is on, and the full reply renders after a plain post when it is off. Proposals are one validated, dry-run `PathEdit`; Accept creates a version and a version event, Reject is recorded and not re-proposed, out-of-date cards offer Re-check, and the versions page shows "Why the path changed". Slash commands (`/explain`, `/quiz`, `/skip` with quiz first, `/goal`, `/add-gap`, `/remove-gap`, `/evidence`, `/retry`), `/palette` and the Cmd+K dialog work with no agent. Commits: `526accb` (code), `bfad2a9` (work log hash), `98dc582` (review fixes), `ff5f18e` (work log hash).
+
+**Files changed:**
+- `migrations/0004_chat.sql`, `src/db.rs`: chat items, proposals, proposal decisions (insert-only); thread, proposal and change-note queries.
+- `src/chat.rs` (new): slash-command parser and handlers, quiz grading, proposal builder with graph summary note, palette search.
+- `src/agent/{mod,claude,tools}.rs`: `Tutor::chat`, shared graph answer, chat intent with memory, tool-row events, proposal validation and the rejected-edit filter.
+- `src/web/chat.rs` (new), `src/web/mod.rs`: chat server functions, SSE handler, panel, thread items, composer, `/palette`, Cmd+K dialog, run claims.
+- `src/app.rs`, `src/ui.rs`, `src/web/{path,home,versions}.rs`: shell column and Sheet, Search link, entry links, shared diff rows, change note.
+- `Cargo.toml`/`Cargo.lock`, `static/app.css`, `tests/web.rs` (20 new web tests), `README.md`, `.worklog/README.md` (D4, D6).
+
+**Review findings:** 8 findings, all patched (3 medium, 5 low); none deferred or rejected.
+
+**Follow-up review recommended:** true. This first pass patched three `medium` entries; the remaining unverified risk is the concurrency of the run claims (Accept, Retry, stream and quiz claims sharing one in-memory set) and the brief "No reply yet." Retry shown right after a JavaScript-on send before the stream claims the message. Patched counts: high 0, medium 3, low 5.
+
+**Verification:**
+- `cargo fmt --check` clean; `cargo test --features ssr`: 67 unit and 59 web tests pass.
+- Both clippy commands (`ssr` all targets; `hydrate` on wasm32) clean with `-D warnings`.
+- `cargo leptos build` succeeds after the fixes.
+- Protected planner files, `skills.json` and migrations 0001-0003 unchanged since the baseline.
+- `grep "(planned)" README.md` matches only the legend line.
+- `git log --grep="Decision: D4" --grep="Decision: D6" --all-match` lists `526accb`; `98dc582` and `ff5f18e` carry both as parsed trailers.
+- Browser checks (implementer, port 3100, fresh DB, before the review fixes): no key and `AGENT_FAULT=timeout`, streaming tool rows and text, failure notice with Retry, Accept of a `/goal` proposal, Cmd+K with "own", widths 1440/1024/390 via same-origin iframes with no horizontal scroll, no hydration warnings. Not re-run after the review fixes (server logic plus one small "No reply yet." line).
+
+**Residual risks:**
+- Live-key chat (real agent answer and proposal) not run: no key overnight, user to try in the morning. The reply is chunked into `token` events after the non-streaming API call returns.
+- Offline `/goal project "Rust web API with axum"` truthfully drops all Rust steps, since that text is not a graph skill (existing planner behaviour); story 6's demo should choose its goal accordingly.
+- JavaScript-off browser session not run; the plain-form paths are covered by integration tests.
+- Cmd+K does not trap Tab focus; thread times show in UTC; each streamed message leaves a few event listeners until reload.
+
