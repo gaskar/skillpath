@@ -292,12 +292,14 @@ These steps need a person and were not done by the overnight agent run:
 | `docs/CHALLENGE.md` | The original challenge brief and rules |
 | `.worklog/README.md` | The decision log (D1, D2, ...), linked to commits with `Decision: Dn` trailers |
 | `.claude/`, `_bmad/` | Agent configuration and skills |
+| `agent-logs/` | Scrubbed Claude Code session logs: the main session and every build and review worker |
 | `_bmad-output/` | BMad planning output: the brainstorm and intent doc, the tech evaluation, the UX mockups (`ux-mockups-v2/` is current) and the build plan (`epic-skillpath/`: one epic, six stories) |
 
 ## Links
 
 - Challenge brief: [docs/CHALLENGE.md](docs/CHALLENGE.md)
 - Agent guide: [AGENTS.md](AGENTS.md)
+- Agent session logs (scrubbed): [agent-logs/](agent-logs/README.md)
 - Demo script: [docs/demo-script.md](docs/demo-script.md)
 - Decision log: [.worklog/README.md](.worklog/README.md)
 - UX mockups (shadcn look, desktop-first, Tutor chat): [_bmad-output/ux-mockups-v2/index.html](_bmad-output/ux-mockups-v2/index.html)
