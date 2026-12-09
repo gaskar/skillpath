@@ -63,6 +63,10 @@ onto graph skills and is not part of this cut.
 
 - Offline rehearsal (`record.sh --offline`, 2026-12-09): scene mechanics and timing checked
   from extracted frames; the agent scenes show graph answers there.
-- Final recording with the live agent: ___ of 5 capabilities on screen, duration ___ s (fill in).
-  Until then, `docs/demo/skillpath-demo.mp4` is still the earlier offline cut of 2:58.
+- Final recording with the live agent (2026-12-09, `AGENT_BACKEND=claude-cli`): 5 of 5 capabilities on
+  screen plus the scope guard and the timeout fallback, duration 88.0 s.
+- Narrated version: `docs/demo/skillpath-demo-narrated.mp4`, the same video with this narration read
+  by the macOS voice Samantha at each timestamp (`python3 scripts/demo/narrate.py <workdir>
+  docs/demo/skillpath-demo.mp4 docs/demo/skillpath-demo-narrated.mp4 200`). Record your own voice
+  over the silent file instead if you prefer.
 - Person rehearsal, reading the narration over the video with a timer: duration ___:___.
