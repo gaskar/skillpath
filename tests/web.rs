@@ -1833,6 +1833,74 @@ fn agent_note_is_badged_agent() {
     });
 }
 
+/// Calls the `step_note` server function as the hydrated page does, and returns its JSON.
+async fn step_note(app: &App, key: &str) -> Reply {
+    let request = Request::post("/api/step_note")
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .header(header::ACCEPT, "application/json")
+        .body(Body::from(encode(&[("key", key.to_string())])))
+        .expect("request");
+    send(&app.router, request).await
+}
+
+// N1, N5: the step note loads on its own through `step_note`, keyed by the stable step key:
+// the agent note with its source and cites; a key not on the current version gives `null`,
+// so the page shows the graph note.
+#[test]
+fn step_note_returns_the_agent_note_by_key() {
+    run(async {
+        let (model, tutor) = scripted(vec![answers(NOTE)]);
+        let app = agent_app(tutor).await;
+        let steps = current_steps(&app).await;
+        let reply = step_note(&app, &steps[0].0).await;
+        assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+        assert!(
+            reply.body.contains("read Rust as the stricter sibling"),
+            "{}",
+            reply.body
+        );
+        assert!(reply.body.contains(r#""source":"Agent""#), "{}", reply.body);
+        assert!(reply.body.contains("skill:999999"), "{}", reply.body);
+        assert_eq!(model.requests().len(), 1);
+        let stale = step_note(&app, "concept:no-such-step").await;
+        assert_eq!(stale.status, StatusCode::OK, "{}", stale.body);
+        assert_eq!(stale.body.trim(), "null");
+        assert_eq!(model.requests().len(), 1);
+    });
+}
+
+// N1, N4, INV-5: a direct load of `/path` streams the step card from the graph first, then
+// the Tutor note with its `source:` label, all in the page HTML with no JavaScript.
+#[test]
+fn path_html_carries_the_card_then_the_note() {
+    run(async {
+        let (_model, tutor) = scripted(vec![answers(NOTE)]);
+        let app = agent_app(tutor).await;
+        let n = current_steps(&app)
+            .await
+            .iter()
+            .position(|s| s.1.is_some())
+            .expect("a concept step")
+            + 1;
+        let page = get(&app.router, &format!("/path?step={n}"), None).await;
+        assert_eq!(page.status, StatusCode::OK);
+        let text = page.text();
+        assert!(text.contains("Answer the check question"), "{text}");
+        // The card (heading and the Rust snippet) precedes the note in the stream.
+        let body = &page.body;
+        let differs = body.find("What differs in Rust").expect("card heading");
+        let rust = body[differs..].find("<code>").expect("rust snippet") + differs;
+        let note = body.find(r#"data-slot="tutor-note""#).expect("note box");
+        let words = body[note..]
+            .find("read Rust as the stricter sibling")
+            .expect("note text")
+            + note;
+        assert!(rust < note && note < words, "{body}");
+        assert!(text.contains("Tutor note source: agent"), "{text}");
+        assert!(!text.contains("Tutor is writing a note..."), "{text}");
+    });
+}
+
 // REQ-24, REQ-29, INV-4: AGENT_FAULT=timeout shows the graph note with the timeout alert and
 // the "Agent offline" chip on every page with notes, status 200, and makes no call.
 #[test]

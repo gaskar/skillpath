@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use super::path::{KindBadge, StepContent, StepDetails, StepRow};
 use super::profile::ServerError;
 use crate::app::{Actions, Nav, Shell};
-use crate::ui::{ButtonSize, ButtonVariant, Card, LinkButton, SourceBadge, button_classes};
+use crate::ui::{ButtonSize, ButtonVariant, Card, LinkButton, button_classes};
 
 /// The dashboard data.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -42,7 +42,7 @@ mod server {
         let hs = head_start(&state.graph, &sel.profile)?;
         let next_n = next_position(current, &progress);
         let next = match next_n {
-            Some(n) => content(state, &context(state, sel, &progress), &progress, n).await,
+            Some(n) => content(&context(state, sel, &progress), &progress, n),
             None => None,
         };
         let all = rows(current, &progress);
@@ -132,7 +132,6 @@ fn HomeBody(page: HomePageData) -> impl IntoView {
         Some(content) => {
             let n = content.n;
             let kind = content.kind;
-            let source = content.source;
             let check = format!("/path/steps/{n}/check");
             view! {
                 <section class="rounded-xl border border-primary/40 bg-card text-card-foreground shadow-sm">
@@ -141,7 +140,6 @@ fn HomeBody(page: HomePageData) -> impl IntoView {
                             {format!("Next step · {n} of {total}")}
                         </span>
                         <KindBadge kind=kind/>
-                        <SourceBadge name=source.as_str()/>
                     </div>
                     <StepDetails content=content/>
                     <div class="flex flex-wrap items-center gap-2 border-t px-5 py-3">

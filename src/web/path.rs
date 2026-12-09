@@ -94,7 +94,21 @@ pub struct StepContent {
     pub state: StateView,
     /// The known TypeScript-side skill the step builds on.
     pub anchor: Option<String>,
-    /// The Tutor's "what differs" note and where it came from.
+    /// The graph's "what differs" note, shown when the Tutor note cannot be loaded at all.
+    /// The Tutor note itself loads separately through `step_note` (`StepNote`).
+    pub fallback: String,
+    pub ts_snippet: Option<String>,
+    pub rust_snippet: Option<String>,
+    pub question: String,
+    /// Graph nodes and concepts the step closes.
+    pub chips: Vec<String>,
+    pub link: Option<String>,
+}
+
+/// The Tutor's "what differs" note for one step, loaded apart from the step card so the card
+/// never waits on the agent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StepNote {
     pub note: String,
     pub source: Source,
     /// Why the agent's note is not shown, when it failed.
@@ -103,12 +117,19 @@ pub struct StepContent {
     pub stale: Option<String>,
     /// Skill ids the agent cited.
     pub cites: Vec<CiteChip>,
-    pub ts_snippet: Option<String>,
-    pub rust_snippet: Option<String>,
-    pub question: String,
-    /// Graph nodes and concepts the step closes.
-    pub chips: Vec<String>,
-    pub link: Option<String>,
+}
+
+impl StepNote {
+    /// The graph note with no notice: what shows when the note request itself fails.
+    pub fn graph(note: String) -> StepNote {
+        StepNote {
+            note,
+            source: Source::Graph,
+            notice: None,
+            stale: None,
+            cites: Vec::new(),
+        }
+    }
 }
 
 /// The `/path` page data.
@@ -126,8 +147,8 @@ pub struct PathPageData {
 pub mod server {
     //! Step views built from the path, the evidence log and the Tutor.
 
-    use super::{CiteChip, PathPageData, StateView, StepContent, StepRow, stale_label};
-    use crate::agent::{TutorContext, check};
+    use super::{CiteChip, PathPageData, StateView, StepContent, StepNote, StepRow, stale_label};
+    use crate::agent::{OfflineTutor, TutorContext, check};
     use crate::db::Answer;
     use crate::path::{PathVersion, StepKey};
     use crate::progress::{Evidence, StepProgress, StepState, derive_states, next_step};
@@ -212,26 +233,11 @@ pub mod server {
         tutor_context(state, sel, progress.answers.clone())
     }
 
-    pub async fn content(
-        state: &AppState,
-        ctx: &TutorContext,
-        progress: &Progress,
-        n: usize,
-    ) -> Option<StepContent> {
+    /// The step card at position `n`, from the graph only: it never waits on the Tutor
+    /// (INV-2). The note loads through `note`.
+    pub fn content(ctx: &TutorContext, progress: &Progress, n: usize) -> Option<StepContent> {
         let version = ctx.history.current();
         let step = version.steps.get(n.checked_sub(1)?)?;
-        let note = state.tutor.note(ctx, step).await;
-        let cites = note
-            .cites
-            .iter()
-            .map(|c| CiteChip {
-                text: match &c.name {
-                    Some(name) => format!("{name} skill:{}", c.id),
-                    None => format!("skill:{}", c.id),
-                },
-                known: c.name.is_some(),
-            })
-            .collect();
         let mut chips = vec![step.key.to_string()];
         for id in &step.cites {
             let chip = format!("skill:{id}");
@@ -247,16 +253,42 @@ pub mod server {
             kind: step.kind(),
             state: progress.view(&step.key),
             anchor: step.anchor.as_ref().map(|(_, name)| name.clone()),
-            note: note.text,
-            source: note.source,
-            notice: note.notice,
-            stale: note.stale.map(|s| stale_label(s.version, s.age_secs)),
-            cites,
+            fallback: OfflineTutor::note_now(step).text,
             ts_snippet: step.concept.map(|c| c.ts_snippet.to_string()),
             rust_snippet: step.concept.map(|c| c.rust_snippet.to_string()),
             question: check(step).question,
             chips,
             link: step.concept.map(|c| c.link.to_string()),
+        })
+    }
+
+    /// The Tutor note for the step with stable key `key` in the current version; `None`
+    /// when the key is not on it.
+    pub async fn note(state: &AppState, ctx: &TutorContext, key: &str) -> Option<StepNote> {
+        let step = ctx
+            .history
+            .current()
+            .steps
+            .iter()
+            .find(|s| s.key.as_str() == key)?;
+        let note = state.tutor.note(ctx, step).await;
+        let cites = note
+            .cites
+            .iter()
+            .map(|c| CiteChip {
+                text: match &c.name {
+                    Some(name) => format!("{name} skill:{}", c.id),
+                    None => format!("skill:{}", c.id),
+                },
+                known: c.name.is_some(),
+            })
+            .collect();
+        Some(StepNote {
+            note: note.text,
+            source: note.source,
+            notice: note.notice,
+            stale: note.stale.map(|s| stale_label(s.version, s.age_secs)),
+            cites,
         })
     }
 
@@ -279,7 +311,7 @@ pub mod server {
             goal: goal_label(&state.graph, &sel.profile.goal),
             version: current.number,
             rows: rows(current, &progress),
-            selected: content(state, &ctx, &progress, n).await,
+            selected: content(&ctx, &progress, n),
             bad_step,
         })
     }
@@ -293,6 +325,23 @@ pub async fn path_page(step: Option<String>) -> Result<PathPageData, ServerFnErr
         let state = state()?;
         let sel = selected(&state).await?;
         server::path_page(&state, &sel, step).await
+    }
+    .await
+    .map_err(internal)
+}
+
+/// The Tutor note for the step with stable key `key` in the current version. `None` when the
+/// key is not on it; the page then shows the graph note. Keyed by the step key, not its
+/// position, so a version change cannot show another step's note.
+#[leptos::server(name = GetStepNote, prefix = "/api", endpoint = "step_note")]
+pub async fn step_note(key: String) -> Result<Option<StepNote>, ServerFnError> {
+    use super::server::{internal, selected, state};
+    async {
+        let state = state()?;
+        let sel = selected(&state).await?;
+        let progress = server::progress(&state, &sel).await?;
+        let ctx = server::context(&state, &sel, &progress);
+        Ok::<_, super::server::AppError>(server::note(&state, &ctx, &key).await)
     }
     .await
     .map_err(internal)
@@ -322,18 +371,16 @@ fn link_label(link: &str) -> &'static str {
     }
 }
 
-/// The body of a step: title, what you know, what differs (the Tutor note), snippets, the
-/// check question when `question` is set, and the cited nodes with the reference link.
+/// The body of a step: title, what you know, the Rust snippet, what differs (the Tutor note,
+/// loaded in its own `Suspense` by `TutorNote`), the check question when `question` is set,
+/// and the cited nodes with the reference link.
 #[component]
 pub fn StepDetails(content: StepContent, #[prop(optional)] question: bool) -> impl IntoView {
     let StepContent {
+        key,
         title,
         anchor,
-        note,
-        source,
-        notice,
-        stale,
-        cites,
+        fallback,
         ts_snippet,
         rust_snippet,
         question: text,
@@ -358,51 +405,13 @@ pub fn StepDetails(content: StepContent, #[prop(optional)] question: bool) -> im
         .into_iter()
         .map(|chip| view! { <NodeChip text=chip/> })
         .collect_view();
-    let alert = notice.filter(|n| n.is_alert()).map(|n| {
-        view! { <Alert variant="warning">{n.message()}</Alert> }
-    });
-    let line = notice
-        .filter(|n| !n.is_alert())
-        .map(|n| view! { <p class="mt-2 text-xs text-muted-foreground">{n.message()}</p> });
-    let cites = (!cites.is_empty()).then(|| {
-        let chips = cites
-            .into_iter()
-            .map(|c| {
-                if c.known {
-                    view! { <NodeChip text=c.text/> }.into_any()
-                } else {
-                    view! {
-                        <span class="inline-flex flex-wrap items-center gap-1">
-                            <NodeChip text=c.text/>
-                            <span class="text-[11px] text-warning">"Not in the skill graph."</span>
-                        </span>
-                    }
-                    .into_any()
-                }
-            })
-            .collect_view();
-        view! {
-            <div class="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                "Cites"
-                {chips}
-            </div>
-        }
-    });
     view! {
         <div class="min-w-0 space-y-4 p-5">
             <h2 class="text-xl font-semibold tracking-tight">{title}</h2>
-            {alert}
             <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
                 {left}
                 <div class="min-w-0 rounded-lg border-l-2 border-primary bg-muted/50 p-3">
-                    <div class="flex flex-wrap items-center gap-2">
-                        <p class="text-xs font-semibold text-primary">"What differs in Rust"</p>
-                        <SourceBadge name=source.as_str()/>
-                        {stale.map(|label| view! { <span class="text-[11px] text-muted-foreground">{label}</span> })}
-                    </div>
-                    <p class="mt-1 text-sm">{inline_code(note)}</p>
-                    {line}
-                    {cites}
+                    <p class="text-xs font-semibold text-primary">"What differs in Rust"</p>
                     {rust_snippet
                         .map(|code| {
                             view! {
@@ -411,6 +420,7 @@ pub fn StepDetails(content: StepContent, #[prop(optional)] question: bool) -> im
                                 </div>
                             }
                         })}
+                    <TutorNote key=key fallback=fallback/>
                 </div>
             </div>
             {question
@@ -441,6 +451,97 @@ pub fn StepDetails(content: StepContent, #[prop(optional)] question: bool) -> im
             </div>
         </div>
     }
+    .into_any()
+}
+
+/// The Tutor note of the step with stable key `key`, in its own `Resource` and `Suspense`, so
+/// the step card shows at once and the note follows when the agent answers. While it loads
+/// a skeleton line says so; if the note request itself fails, or the key is no longer on the
+/// path, the graph note `fallback` shows, labelled `source: graph` (INV-4). With JavaScript
+/// off the server streams the note into the page in order (INV-5).
+#[component]
+pub fn TutorNote(key: String, fallback: String) -> impl IntoView {
+    let data = Resource::new(move || key.clone(), step_note);
+    let skeleton = || {
+        view! {
+            <div class="mt-2 space-y-1.5" role="status" aria-live="polite" data-slot="note-skeleton">
+                <p class="text-xs text-muted-foreground">"Tutor is writing a note..."</p>
+                <div class="h-3 w-full animate-pulse rounded bg-muted" aria-hidden="true"></div>
+                <div class="h-3 w-2/3 animate-pulse rounded bg-muted" aria-hidden="true"></div>
+            </div>
+        }
+    };
+    view! {
+        <Suspense fallback=skeleton>
+            {move || {
+                let fallback = fallback.clone();
+                Suspend::new(async move {
+                    let note = match data.await {
+                        Ok(Some(note)) => note,
+                        Ok(None) | Err(_) => StepNote::graph(fallback),
+                    };
+                    view! { <NoteBody note=note/> }.into_any()
+                })
+            }}
+        </Suspense>
+    }
+}
+
+#[component]
+fn NoteBody(note: StepNote) -> impl IntoView {
+    let StepNote {
+        note,
+        source,
+        notice,
+        stale,
+        cites,
+    } = note;
+    let alert = notice.filter(|n| n.is_alert()).map(|n| {
+        view! {
+            <div class="mt-2">
+                <Alert variant="warning">{n.message()}</Alert>
+            </div>
+        }
+    });
+    let line = notice
+        .filter(|n| !n.is_alert())
+        .map(|n| view! { <p class="mt-2 text-xs text-muted-foreground">{n.message()}</p> });
+    let cites = (!cites.is_empty()).then(|| {
+        let chips = cites
+            .into_iter()
+            .map(|c| {
+                if c.known {
+                    view! { <NodeChip text=c.text/> }.into_any()
+                } else {
+                    view! {
+                        <span class="inline-flex flex-wrap items-center gap-1">
+                            <NodeChip text=c.text/>
+                            <span class="text-[11px] text-warning">"Not in the skill graph."</span>
+                        </span>
+                    }
+                    .into_any()
+                }
+            })
+            .collect_view();
+        view! {
+            <div class="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                "Cites"
+                {chips}
+            </div>
+        }
+    });
+    view! {
+        {alert}
+        <div class="mt-2 flex flex-wrap items-center gap-2" data-slot="tutor-note">
+            <p class="text-xs font-semibold text-muted-foreground">"Tutor note"</p>
+            <SourceBadge name=source.as_str()/>
+            {stale.map(|label| view! { <span class="text-[11px] text-muted-foreground">{label}</span> })}
+        </div>
+        <p class="mt-1 text-sm">{inline_code(note)}</p>
+        {line}
+        {cites}
+    }
+    .into_any()
 }
 
 /// The left border colour of a map tile, by kind.

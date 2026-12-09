@@ -168,7 +168,7 @@ mod server {
         let reviews = state.db.load_reviews(sel.id).await?;
         let step = &current.steps[n - 1];
         let ctx = context(state, sel, &progress);
-        let Some(content) = content(state, &ctx, &progress, n).await else {
+        let Some(content) = content(&ctx, &progress, n) else {
             return Ok(None);
         };
         let next =

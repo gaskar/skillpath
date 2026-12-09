@@ -138,6 +138,17 @@ In story 5 a Tutor proposal is one stored `PathEdit` (`AddGap`, `RemoveGap` or `
 - **Agent's role:** the agent implemented and tested the decline path for the scripted model, the fake CLI and the offline tutor.
 - **Commits:** see `Decision: D8` trailers.
 
+### D9. The step card renders from the graph; the Tutor note loads on its own
+
+- **When:** day 3
+- **Area:** web
+- **Context:** with the CLI backend a step page awaited the Tutor note before returning any step data, so `/path` step clicks, `/` and the check page showed "Loading..." for 10 to 75 s.
+- **Options considered:** keep `SsrMode::Async` and wait; out-of-order streaming; a separate note fetch with in-order streaming.
+- **Choice:** the step card is built from the graph only, and the Tutor note loads through its own `step_note` server function (keyed by the stable step key) in its own Suspense with a "Tutor is writing a note..." skeleton. `/`, `/path` and the check route use `SsrMode::InOrder`, so a direct load streams the card first and JavaScript-off still gets the note inline.
+- **Why:** client navigation shows the card at once (INV-2 already keeps it graph-only), and INV-4 and INV-5 hold unchanged. Trade-off: on a direct load, content after the note (and hydration, the chat panel) waits for the note, as the whole page did before.
+- **Agent's role:** the agent implemented and tested the split, and checked it live against a slowed fake CLI.
+- **Commits:** see `Decision: D9` trailers.
+
 ## Anything else
 
 - **Live key untested.** No API key was available overnight, so the Messages API path (`HttpModel`) ran only against a scripted fake model and `AGENT_FAULT=timeout|badjson`. The same `ClaudeTutor` loop has since run live through the Claude Code CLI (D7).

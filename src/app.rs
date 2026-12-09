@@ -101,9 +101,9 @@ pub fn App() -> impl IntoView {
         <Stylesheet id="leptos" href="/pkg/skillpath.css"/>
         <Router>
             <Routes fallback=NotFound>
-                <Route path=path!("/") view=HomePage ssr=SsrMode::Async/>
-                <Route path=path!("/path") view=PathPage ssr=SsrMode::Async/>
-                <Route path=path!("/path/steps/:n/check") view=CheckPage ssr=SsrMode::Async/>
+                <Route path=path!("/") view=HomePage ssr=SsrMode::InOrder/>
+                <Route path=path!("/path") view=PathPage ssr=SsrMode::InOrder/>
+                <Route path=path!("/path/steps/:n/check") view=CheckPage ssr=SsrMode::InOrder/>
                 <Route path=path!("/path/versions") view=VersionsPage ssr=SsrMode::Async/>
                 <Route path=path!("/profile") view=ProfilePage ssr=SsrMode::Async/>
                 <Route path=path!("/profile/new") view=NewProfilePage ssr=SsrMode::Async/>
