@@ -240,6 +240,7 @@ JavaScript off.
 
 ## Demo
 
+- Watch online: [the demo video, playable in the browser](https://github.com/gaskar/skillpath/issues/1).
 - Video, 1:28, screen only, recorded with the live agent through the Claude Code CLI:
   [docs/demo/skillpath-demo-voice.mp4](docs/demo/skillpath-demo-voice.mp4) (narrated by the
   author, placed per scene by `scripts/demo/voiceover.py`), [docs/demo/skillpath-demo.mp4](docs/demo/skillpath-demo.mp4)
