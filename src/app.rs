@@ -16,7 +16,7 @@ use crate::web::home::HomePage;
 use crate::web::path::PathPage;
 use crate::web::profile::{CreateProfile, NewProfilePage, ProfilePage, SaveProfile, SelectProfile};
 use crate::web::versions::VersionsPage;
-use crate::web::{ShellData, get_shell};
+use crate::web::{ShellData, agent_online, get_shell};
 
 /// The HTML document around the app, rendered on the server.
 pub fn shell(options: LeptosOptions) -> impl IntoView {
@@ -240,7 +240,7 @@ pub fn Shell(nav: Nav, title: &'static str, children: Children) -> impl IntoView
                                         </nav>
                                         <div class="ml-auto flex items-center gap-2" data-slot="status-chips">
                                             <span class="hidden sm:inline-flex">
-                                                <ModeChip agent_on=d.agent_on agent_offline=d.agent_offline/>
+                                                <ModeChip agent_on=d.agent_on agent_offline=d.agent_offline agent_backend=d.agent_backend/>
                                             </span>
                                         </div>
                                     }
@@ -280,22 +280,26 @@ fn Logo() -> impl IntoView {
     }
 }
 
-/// The top-bar chip: "Offline mode" with no agent, "Agent on" while it answers, "Agent
-/// offline" after a failed call or with an injected fault (REQ-24).
+/// The top-bar chip: "Offline mode" with no agent, "Agent online, <backend>" while it
+/// answers, "Agent offline" after a failed call or with an injected fault (REQ-24).
 #[component]
-fn ModeChip(agent_on: bool, agent_offline: bool) -> impl IntoView {
+fn ModeChip(agent_on: bool, agent_offline: bool, agent_backend: Option<String>) -> impl IntoView {
     let (dot, label, tone) = if agent_offline {
         (
             "size-2 rounded-full bg-warning",
-            "Agent offline",
+            "Agent offline".to_string(),
             "border-warning/50 text-warning",
         )
     } else if agent_on {
-        ("size-2 rounded-full bg-success", "Agent on", "")
+        (
+            "size-2 rounded-full bg-success",
+            agent_online(agent_backend.as_deref()),
+            "",
+        )
     } else {
         (
             "size-2 rounded-full bg-muted-foreground",
-            "Offline mode",
+            "Offline mode".to_string(),
             "",
         )
     };
@@ -337,9 +341,9 @@ fn Sidebar(data: ShellData, nav: Nav) -> impl IntoView {
         view! {
             <div class="flex items-center gap-2 font-medium text-foreground">
                 <span class="size-2 rounded-full bg-success" aria-hidden="true"></span>
-                "Agent on"
+                {agent_online(data.agent_backend.as_deref())}
             </div>
-            <p class="mt-1 text-[11px] text-muted-foreground">"An API key was found at startup."</p>
+            <p class="mt-1 text-[11px] text-muted-foreground">"An agent backend was set at startup."</p>
         }
         .into_any()
     } else {

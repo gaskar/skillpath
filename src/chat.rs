@@ -209,6 +209,26 @@ pub fn graph_answer(text: String, cites: Vec<CiteChip>, follow_ups: Vec<FollowUp
         notice: None,
         follow_ups,
         reply_to: None,
+        declined: false,
+    }
+}
+
+/// The in-scope suggestions shown with the out-of-scope notice (decision D8): ask about the
+/// step, quiz it, explain it; with no step, open the path.
+pub fn scope_suggestions(step: Option<usize>) -> Vec<FollowUp> {
+    match step {
+        Some(n) => vec![
+            FollowUp {
+                label: format!("Why is step {n} on my path?"),
+                href: format!("/path?step={n}&tutor=why"),
+            },
+            follow_up("quiz", n),
+            follow_up("explain", n),
+        ],
+        None => vec![FollowUp {
+            label: "Open my path".to_string(),
+            href: "/path".to_string(),
+        }],
     }
 }
 

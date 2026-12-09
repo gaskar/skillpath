@@ -116,6 +116,8 @@ pub struct NewProposal<'a> {
 pub enum ReviewStatus {
     Graded,
     Pending,
+    /// The agent declined the explanation as out of scope (decision D8): no grade, no retry.
+    Declined,
 }
 
 /// One grading attempt of an explanation. The latest per evidence id is the one shown.
@@ -350,6 +352,7 @@ impl Db {
         let status = match review.status {
             ReviewStatus::Graded => "graded",
             ReviewStatus::Pending => "pending",
+            ReviewStatus::Declined => "declined",
         };
         sqlx::query(
             "INSERT INTO reviews (evidence_id, status, verdict, feedback, source) \
@@ -380,6 +383,7 @@ impl Db {
             let status = match row.try_get::<&str, _>("status")? {
                 "graded" => ReviewStatus::Graded,
                 "pending" => ReviewStatus::Pending,
+                "declined" => ReviewStatus::Declined,
                 other => return Err(DbError::Corrupt(format!("review status {other}"))),
             };
             let source = row

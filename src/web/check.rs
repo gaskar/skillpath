@@ -51,6 +51,8 @@ pub enum ReviewView {
     },
     /// Grading failed; `evidence` is the row id the Retry grading form posts.
     Pending { evidence: i64 },
+    /// The agent declined the explanation as out of scope (decision D8): no Retry.
+    Declined,
 }
 
 /// The latest stored answer to a step, as the result card shows it.
@@ -101,6 +103,7 @@ mod server {
             ReviewStatus::Pending => Some(ReviewView::Pending {
                 evidence: review.evidence_id,
             }),
+            ReviewStatus::Declined => Some(ReviewView::Declined),
             ReviewStatus::Graded => {
                 let verdict = match review.verdict.as_deref().and_then(Verdict::parse)? {
                     Verdict::Sound => VerdictView::Sound,
@@ -195,6 +198,13 @@ mod server {
                 verdict: Some(verdict.as_str().to_string()),
                 feedback: Some(feedback),
                 source: Some(source),
+            },
+            Review::Pending(crate::web::Notice::OutOfScope) => StoredReview {
+                evidence_id,
+                status: ReviewStatus::Declined,
+                verdict: None,
+                feedback: None,
+                source: Some(crate::web::Source::Agent),
             },
             Review::Pending(_) => StoredReview {
                 evidence_id,
@@ -439,6 +449,9 @@ fn CheckBody(step: CheckStep, flash: Option<Flash>, result: Option<String>) -> i
             Some(ReviewView::Pending { .. }) => {
                 Some(view! { <Badge variant="warning">"Pending review"</Badge> }.into_any())
             }
+            Some(ReviewView::Declined) => {
+                Some(view! { <Badge variant="outline">"Not graded"</Badge> }.into_any())
+            }
             None => None,
         };
         let review_body = match answer.review.clone() {
@@ -453,6 +466,10 @@ fn CheckBody(step: CheckStep, flash: Option<Flash>, result: Option<String>) -> i
                     <input type="hidden" name="evidence" value=evidence.to_string()/>
                     <Button variant=ButtonVariant::Outline size=ButtonSize::Sm>"Retry grading"</Button>
                 </ActionForm>
+            }
+            .into_any(),
+            Some(ReviewView::Declined) => view! {
+                <Alert variant="info">{crate::web::SCOPE_NOTICE}</Alert>
             }
             .into_any(),
             None => view! {

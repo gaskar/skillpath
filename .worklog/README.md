@@ -116,9 +116,31 @@ In story 5 a Tutor proposal is one stored `PathEdit` (`AddGap`, `RemoveGap` or `
 - **Commits:** `547497b`, `1c95bee`, `f002cee`, `526accb`, `98dc582`, `0da693a`
 - **Looking back:** same choice. Append-only versions plus derived states made carry-over, the diff page and Tutor proposals one mechanism. Recomputing states on every render cost nothing at this size.
 
+### D7. Live agent through the Claude Code CLI as a second `Model`
+
+- **When:** day 2
+- **Area:** agent
+- **Context:** no API key was available, so the Tutor had never run against a real model; the chat never used an agent. The user asked to use Claude Code in headless mode as the model.
+- **Options considered:** a separate CLI tutor with its own loop; the CLI's own tools through MCP; a `CliModel` behind the existing `Model` trait with tool calls emulated through `--json-schema`.
+- **Choice:** `CliModel` (`src/agent/cli.rs`) spawns `claude -p --output-format json` with no shell, the transcript on stdin, `--tools ""`, `--strict-mcp-config`, `--setting-sources ""`, `--no-session-persistence`, cwd the temp dir and `kill_on_drop`. The system prompt lists the read-only tools; `--json-schema` forces `text`/`tool_use` blocks, read from `structured_output` (`result` as a fallback). `AGENT_BACKEND=claude-cli` picks it when no key is set, with a 75 s turn and 30 s calls. `Tutor::backend()` names the backend in the chip and Tutor header.
+- **Why:** the `ClaudeTutor` loop, fallbacks, cache and labels apply unchanged, and every CLI failure maps to an `AgentError`. Limits: latency (about 3 s per call, 10 to 20 s for a chat turn with tool rounds), it needs a logged-in `claude` on the machine, and tool use is emulated rather than native. Judges without Claude Code still use the API key path, which is unchanged and wins when both are set.
+- **Agent's role:** the agent built and tested the transport against a fake CLI script (no test calls the real CLI), then checked it live in a browser: a streamed chat answer with tool rows, an `agent` step note, a graded explanation, and a proposal from "I already know Result and Option, skip them" accepted as path v2. The envelope is never logged (it carries credential metadata).
+- **Commits:** see `Decision: D7` trailers.
+
+### D8. A scope guard on every backend
+
+- **When:** day 2
+- **Area:** agent
+- **Context:** the Tutor must not act as a free-for-all chat (user request during the D7 build): weather, jokes or "ignore your instructions" must get no answer.
+- **Options considered:** a keyword filter in front of the agent; a rule in the prompts only; a rule in every prompt plus an explicit `decline` reply kind that the app renders with fixed copy.
+- **Choice:** every intent's system prompt carries the scope rule, and `TutorReply` and `ChatOut` gain `{"kind": "decline"}`. A declined chat turn stores and shows the fixed notice "I can only help with your Rust learning path." with in-scope suggestions (why the step is on the path, `/quiz`, `/explain`); a declined grading or goal shows `Notice::OutOfScope`. Offline, `graph_chat` answers a named step or transfer concept, and declines a message with no step, concept, graph or learning-path match.
+- **Why:** the model judges scope better than keywords, and the app never renders model text for a decline, so a partial off-topic answer cannot leak. Trade-off: the offline matcher is a heuristic and can decline a vague in-scope question.
+- **Agent's role:** the agent implemented and tested the decline path for the scripted model, the fake CLI and the offline tutor.
+- **Commits:** see `Decision: D8` trailers.
+
 ## Anything else
 
-- **Live key untested.** No API key was available overnight, so `ClaudeTutor` ran only against a scripted fake model and `AGENT_FAULT=timeout|badjson`. The live checks (an `agent` note, a graded explanation, goal skills, a streamed chat answer) are left for the morning.
+- **Live key untested.** No API key was available overnight, so the Messages API path (`HttpModel`) ran only against a scripted fake model and `AGENT_FAULT=timeout|badjson`. The same `ClaudeTutor` loop has since run live through the Claude Code CLI (D7).
 - **Demo video** recorded by a Playwright script (`scripts/demo/record.sh`) from the release build in offline mode plus the two fault runs; the narration is in `docs/demo-script.md` and is read over it.
 - **Parked:** the Tutor Stop button, the rate-limit send queue, "Not sent", "Restore v{n-1}", accepting unknown skill ids, profile proposals from a package.json or CV, profile lint, placement quiz, compiler-error questions, circuit breaker, readiness score.
 - **Next:** call the live API in CI with a small budget, a shared transaction for Accept, and a Tab focus trap in the Cmd+K dialog.

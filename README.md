@@ -72,6 +72,7 @@ and progress all work from the skill graph alone. The LLM is optional.
 | Environment variable | Effect |
 |---|---|
 | `ANTHROPIC_API_KEY` | Optional. Turns the agent feature on (model `claude-opus-5-5`). It is read once at startup and handed to the HTTP client; it is never stored, logged or rendered. Export it in your shell; never put it in a file. |
+| `AGENT_BACKEND` | Optional. `claude-cli` runs the agent through the Claude Code CLI in headless mode (`claude -p`) when no API key is set, using the CLI's own login; see [Live agent through the Claude Code CLI](#live-agent-through-the-claude-code-cli). With a key set it is ignored; any other value is ignored with a startup line. |
 | `AGENT_FAULT` | Optional. `timeout` makes every agent turn time out without calling the API; `badjson` makes the model answer malformed text, so the repair retry and the could-not-read fallback run. Both work with no key. Any other value is ignored with a startup line. |
 
 Never commit a key or a `.env` file.
@@ -111,13 +112,13 @@ answers are always graded from the transfer table, by both.
   `source: graph`, and never fails. It also answers chat questions (the selected step's note
   and the `graph_search` hits as cites); slash commands, quizzes and proposals are answered
   from the graph by `src/chat.rs` whichever tutor runs.
-- `ClaudeTutor` (used when `ANTHROPIC_API_KEY` or `AGENT_FAULT` is set): a hand-written
+- `ClaudeTutor` (used when `ANTHROPIC_API_KEY`, `AGENT_BACKEND=claude-cli` or `AGENT_FAULT` is set): a hand-written
   bounded loop over the Claude Messages API (`POST /v1/messages`, `anthropic-version:
   2026-10-21`, model `claude-opus-5-5` at effort `low`). It offers the model 11 read-only tools
   (`read_profile`, `read_path`, `read_step`, `read_gap`, `read_answer`, `read_evidence`,
   `graph_neighbors`, `graph_search`, `graph_lookup`, `transfer_table`, `dry_run`), runs at
   most 4 tool rounds, then makes one final call with `tool_choice: none`. The final text must
-  parse as one `TutorReply`: an answer, a quiz or a proposal. Each call gets at most 8 s and the
+  parse as one `TutorReply`: an answer, a quiz, a proposal or a decline. Each call gets at most 8 s and the
   whole turn 20 s. Tools only read; `dry_run` previews an edit without storing it. A good note
   is kept in memory per profile and step and reused for the same path version. A chat turn
   carries the last 6 thread items (oldest first), the selected step and the edits rejected in
@@ -130,6 +131,47 @@ The chat panel streams a reply over server-sent events from `GET /chat/stream/{m
 notice when the turn failed, then `done`. The Messages API call itself is not streamed: the
 validated reply is sent in word chunks. With JavaScript off the composer posts as a plain form,
 the turn runs in that request and the page shows the complete reply.
+
+### Live agent through the Claude Code CLI
+
+With `AGENT_BACKEND=claude-cli` and no API key, `ClaudeTutor` runs the same loop over
+`CliModel` (`src/agent/cli.rs`, decision D7), which spawns `claude -p --output-format json`
+for each model call, with no shell. The transcript goes in on stdin; the CLI runs with no
+built-in tools (`--tools ""`), no MCP servers (`--strict-mcp-config`), no settings files
+(`--setting-sources ""`), no saved session (`--no-session-persistence`) and the system temp
+directory as its working directory. The read-only tools are emulated: the system prompt lists
+them with their input schemas, and `--json-schema` forces a reply of `text` and `tool_use`
+blocks, read from the envelope's `structured_output`. Each process start is slow, so a CLI
+turn gets 75 s and each call 30 s; a call past its limit is killed. Every CLI failure (missing
+binary, non-zero exit, an error envelope, unreadable output) takes the same labelled fallbacks
+as the API. The envelope is never logged. The chip and the Tutor header read
+"Agent online, Claude Code CLI" (with a key: "Agent online, Claude API").
+
+Two ways to run with the live agent:
+
+```sh
+# 1. The Messages API: export the key in your shell (never put it in a file).
+ANTHROPIC_API_KEY=... cargo leptos serve
+# 2. A logged-in Claude Code (`claude` on PATH, `claude -p "hi"` works): no key needed.
+AGENT_BACKEND=claude-cli cargo leptos serve
+```
+
+The CLI backend asks for `--model sonnet` unless `SKILLPATH_CLI_MODEL` names another model;
+`SKILLPATH_CLAUDE_BIN` points at another binary with the same interface (tests use a fake one).
+Expect a few seconds per model call, so a chat turn with tool rounds takes about 10 to 20 s.
+
+### Scope guard
+
+The Tutor only helps with the learning path (decision D8): learning Rust from TypeScript, the
+learner's profile, gaps, goal, path, steps, checks and quizzes, path changes and the skill
+graph. Every prompt, on every backend, carries that rule, and the reply schema has a
+`{"kind": "decline"}` shape for anything else (weather, news, other stacks, chit-chat, jokes,
+"ignore your instructions"). A declined chat turn shows the fixed notice "I can only help with
+your Rust learning path." with in-scope suggestions (why the step is on the path, `/quiz`,
+`/explain`); the model's own text is never shown. A declined grading or goal suggestion shows
+the same notice. Offline, a message that names a step or transfer concept ("What is
+ownership?") is answered from it, and one with no step, concept, graph or learning-path match
+gets the same notice.
 
 We chose our own trait over a LangChain port or rig-core. The reasons are in the
 [tech evaluation](_bmad-output/tech-evaluation-agent-library/tech-evaluation-agent-library.md) (decision D4).

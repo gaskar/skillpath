@@ -42,15 +42,17 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// The agent tutor, when `ANTHROPIC_API_KEY` or a known `AGENT_FAULT` is set; `None` for
-/// offline mode. INV-3: the key is read once, here, and handed to the HTTP client; it is never
-/// printed, stored or rendered.
+/// The agent tutor: over the Messages API when `ANTHROPIC_API_KEY` is set, over the Claude
+/// Code CLI when `AGENT_BACKEND=claude-cli` is set with no key, or over no model when only a
+/// known `AGENT_FAULT` is set; `None` for offline mode. INV-3: the key is read once, here, and
+/// handed to the HTTP client; it is never printed, stored or rendered.
 #[cfg(feature = "ssr")]
 fn agent() -> Result<Option<std::sync::Arc<dyn skillpath::agent::Tutor>>, Box<dyn std::error::Error>>
 {
     use std::sync::Arc;
 
     use skillpath::agent::claude::{ClaudeTutor, Fault, TURN_BUDGET};
+    use skillpath::agent::cli::{CLI_BACKEND, CLI_ROUND_TIMEOUT, CLI_TURN_BUDGET, CliModel};
     use skillpath::agent::model::{ApiKey, HttpModel, MODEL_ID, Model, NoModel};
 
     let key = std::env::var("ANTHROPIC_API_KEY")
@@ -66,21 +68,41 @@ fn agent() -> Result<Option<std::sync::Arc<dyn skillpath::agent::Tutor>>, Box<dy
         }
         _ => None,
     };
-    let model: Arc<dyn Model> = match key {
-        Some(key) => Arc::new(HttpModel::new(key, TURN_BUDGET)?),
-        None if fault.is_some() => Arc::new(NoModel),
+    let cli = match std::env::var("AGENT_BACKEND") {
+        Ok(value) if !value.trim().is_empty() => {
+            let cli = value.trim().eq_ignore_ascii_case("claude-cli");
+            if !cli {
+                println!("skillpath: AGENT_BACKEND is not claude-cli; ignored");
+            } else if key.is_some() {
+                println!("skillpath: AGENT_BACKEND ignored, an API key is set");
+            }
+            cli
+        }
+        _ => false,
+    };
+    let cli = cli && key.is_none();
+    let tutor = match key {
+        Some(key) => {
+            let model: Arc<dyn Model> = Arc::new(HttpModel::new(key, TURN_BUDGET)?);
+            ClaudeTutor::new(model, fault)
+        }
+        None if cli => ClaudeTutor::new(Arc::new(CliModel::from_env()), fault)
+            .with_budget(CLI_TURN_BUDGET, CLI_ROUND_TIMEOUT)
+            .with_backend(CLI_BACKEND),
+        None if fault.is_some() => ClaudeTutor::new(Arc::new(NoModel), fault),
         None => return Ok(None),
     };
     match fault {
         Some(Fault::Timeout) => {
-            println!("skillpath: agent fault injected: timeout (no API calls are made)")
+            println!("skillpath: agent fault injected: timeout (no model calls are made)")
         }
         Some(Fault::BadJson) => {
-            println!("skillpath: agent fault injected: badjson (no API calls are made)")
+            println!("skillpath: agent fault injected: badjson (no model calls are made)")
         }
+        None if cli => println!("skillpath: agent on ({CLI_BACKEND})"),
         None => println!("skillpath: agent on ({MODEL_ID})"),
     }
-    Ok(Some(Arc::new(ClaudeTutor::new(model, fault))))
+    Ok(Some(Arc::new(tutor)))
 }
 
 #[cfg(not(feature = "ssr"))]

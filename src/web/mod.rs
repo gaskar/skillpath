@@ -90,7 +90,12 @@ pub enum Notice {
     Offline,
     /// The reply was malformed, even after one repair call.
     CouldNotRead,
+    /// The request was out of scope and the agent declined it (decision D8).
+    OutOfScope,
 }
+
+/// The fixed notice for an out-of-scope request (decision D8). Agent text never replaces it.
+pub const SCOPE_NOTICE: &str = "I can only help with your Rust learning path.";
 
 impl Notice {
     pub fn message(self) -> &'static str {
@@ -100,6 +105,7 @@ impl Notice {
             }
             Notice::Offline => "Agent offline, showing the graph path.",
             Notice::CouldNotRead => "The agent reply could not be read, even after one retry.",
+            Notice::OutOfScope => SCOPE_NOTICE,
         }
     }
 
@@ -140,6 +146,16 @@ pub struct ShellData {
     pub agent_on: bool,
     /// The agent is on but not answering (its last call failed, or a fault is injected).
     pub agent_offline: bool,
+    /// The model backend the agent runs on, such as "Claude Code CLI".
+    pub agent_backend: Option<String>,
+}
+
+/// The mode text while the agent answers: "Agent online, <backend>".
+pub fn agent_online(backend: Option<&str>) -> String {
+    match backend {
+        Some(name) if !name.is_empty() => format!("Agent online, {name}"),
+        _ => "Agent online".to_string(),
+    }
 }
 
 /// The shell data for the selected profile.
@@ -237,9 +253,11 @@ pub mod server {
     pub struct AppState {
         pub db: Db,
         pub graph: Arc<SkillGraph>,
-        /// Whether an agent tutor runs (a key or an `AGENT_FAULT` at startup). The key itself
-        /// lives only in the tutor's HTTP client.
+        /// Whether an agent tutor runs (a key, `AGENT_BACKEND=claude-cli` or an `AGENT_FAULT` at
+        /// startup). The key itself lives only in the tutor's HTTP client.
         pub agent_on: bool,
+        /// The tutor's backend name for the mode text; `None` with no agent.
+        pub agent_backend: Option<String>,
         pub leptos_options: LeptosOptions,
         pub stash: Stash,
         /// Every note and grade comes through this trait (decision D4).
@@ -261,6 +279,7 @@ pub mod server {
                 db,
                 graph,
                 agent_on,
+                agent_backend: None,
                 leptos_options,
                 stash: Stash::default(),
                 tutor: Arc::new(crate::agent::OfflineTutor),
@@ -279,6 +298,7 @@ pub mod server {
                 db,
                 graph,
                 agent_on: tutor.status() != AgentStatus::Off,
+                agent_backend: tutor.backend().map(str::to_string),
                 leptos_options,
                 stash: Stash::default(),
                 tutor,
@@ -447,6 +467,7 @@ pub mod server {
             gap_count: current.gaps.len(),
             agent_on: state.agent_on,
             agent_offline: state.tutor.status() == AgentStatus::Offline,
+            agent_backend: state.agent_backend.clone(),
         }
     }
 

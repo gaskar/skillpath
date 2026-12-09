@@ -132,6 +132,10 @@ pub enum ItemView {
         follow_ups: Vec<FollowUp>,
         #[serde(default)]
         reply_to: Option<i64>,
+        /// An out-of-scope turn: `text` is the fixed notice and `follow_ups` the in-scope
+        /// suggestions (decision D8).
+        #[serde(default)]
+        declined: bool,
     },
     /// The tools a turn ran, with their timing.
     ToolRows {
@@ -233,6 +237,8 @@ pub struct ThreadView {
     pub items: Vec<ThreadItem>,
     pub agent_on: bool,
     pub agent_offline: bool,
+    /// The model backend the agent runs on.
+    pub agent_backend: Option<String>,
     /// The step the composer asks about.
     pub context: Option<ContextChip>,
     /// The composer's pre-filled text.
@@ -726,8 +732,12 @@ pub mod server {
                 cites,
                 source: reply.source,
                 notice: None,
-                follow_ups: Vec::new(),
+                follow_ups: reply
+                    .declined
+                    .map(|d| chat::scope_suggestions(d.step))
+                    .unwrap_or_default(),
                 reply_to: Some(msg),
+                declined: reply.declined.is_some(),
             },
         };
         let mut last = store(state, id, &item).await?;
@@ -1061,6 +1071,7 @@ pub mod server {
             items,
             agent_on: state.agent_on,
             agent_offline: state.tutor.status() == crate::agent::AgentStatus::Offline,
+            agent_backend: state.agent_backend.clone(),
             context,
             prefill,
             open: tutor.is_some(),
@@ -1455,6 +1466,7 @@ pub fn TutorPanel(thread: ThreadView, flash: Option<Flash>, docked: bool) -> imp
         items,
         agent_on,
         agent_offline,
+        agent_backend,
         context,
         prefill,
         open: _,
@@ -1468,11 +1480,11 @@ pub fn TutorPanel(thread: ThreadView, flash: Option<Flash>, docked: bool) -> imp
         .map(|i| view! { <ItemRow item=i/> })
         .collect_view();
     let mode = if agent_offline {
-        "Agent offline"
+        "Agent offline".to_string()
     } else if agent_on {
-        "Agent on"
+        super::agent_online(agent_backend.as_deref())
     } else {
-        "Offline mode"
+        "Offline mode".to_string()
     };
     view! {
         <div class="flex h-full min-h-0 flex-col" data-slot="tutor-panel">
@@ -1565,6 +1577,28 @@ fn ItemRow(item: ThreadItem) -> impl IntoView {
                     {text}
                 </p>
                 {waiting.then(|| view! { <NoReply msg=id/> })}
+            </div>
+        }
+        .into_any(),
+        ItemView::Agent {
+            source,
+            notice,
+            follow_ups,
+            declined: true,
+            ..
+        } => view! {
+            <div class="space-y-1.5" data-slot="out-of-scope">
+                <div class="flex items-center gap-2 text-[11px] text-muted-foreground">
+                    <span class="font-medium text-foreground">"Tutor"</span>
+                    <SourceBadge name=source_name(source)/>
+                    <span>{time}</span>
+                </div>
+                <Alert variant="info">
+                    <p class="font-medium">{super::SCOPE_NOTICE}</p>
+                    <p class="mt-1 text-xs">"Try one of these instead:"</p>
+                </Alert>
+                {notice.map(|n| view! { <Alert variant="warning">{n.message()}</Alert> })}
+                <FollowUps links=follow_ups/>
             </div>
         }
         .into_any(),
