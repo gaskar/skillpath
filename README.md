@@ -241,8 +241,9 @@ JavaScript off.
 ## Demo
 
 - Video, 1:28, screen only, recorded with the live agent through the Claude Code CLI:
-  [docs/demo/skillpath-demo.mp4](docs/demo/skillpath-demo.mp4) (silent, with on-screen captions)
-  and [docs/demo/skillpath-demo-narrated.mp4](docs/demo/skillpath-demo-narrated.mp4) (the same
+  [docs/demo/skillpath-demo-voice.mp4](docs/demo/skillpath-demo-voice.mp4) (narrated by the
+  author, placed per scene by `scripts/demo/voiceover.py`), [docs/demo/skillpath-demo.mp4](docs/demo/skillpath-demo.mp4)
+  (silent, with on-screen captions) and [docs/demo/skillpath-demo-narrated.mp4](docs/demo/skillpath-demo-narrated.mp4) (the same
   video with the narration read by a macOS system voice, made by `scripts/demo/narrate.py`).
 - Narration and storyboard with timestamps: [docs/demo-script.md](docs/demo-script.md)
 
