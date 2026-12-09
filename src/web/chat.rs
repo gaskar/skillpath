@@ -876,6 +876,14 @@ pub mod server {
 
     /// Reject: records the decision; the path is unchanged.
     pub async fn reject(state: &AppState, sel: &Selected, id: &str) -> Result<Decided, AppError> {
+        let p = match pending_proposal(state, sel, id).await? {
+            Ok(p) => p,
+            Err(code) => return Ok(Decided::Code(code)),
+        };
+        // The same claim as Accept, so one decision wins and is read again under it.
+        let Some(_claim) = Claim::take(&state.running, -p.id) else {
+            return Ok(Decided::Code("invalid"));
+        };
         match pending_proposal(state, sel, id).await? {
             Ok(p) => {
                 state.db.append_decision(p.id, Decision::Rejected).await?;
@@ -888,6 +896,13 @@ pub mod server {
     /// Re-check an out-of-date proposal: a fresh card on the current version, or a graph
     /// answer saying why the edit no longer applies.
     pub async fn recheck(state: &AppState, sel: &Selected, id: &str) -> Result<Decided, AppError> {
+        let p = match pending_proposal(state, sel, id).await? {
+            Ok(p) => p,
+            Err(code) => return Ok(Decided::Code(code)),
+        };
+        let Some(_claim) = Claim::take(&state.running, -p.id) else {
+            return Ok(Decided::Code("invalid"));
+        };
         let p = match pending_proposal(state, sel, id).await? {
             Ok(p) => p,
             Err(code) => return Ok(Decided::Code(code)),
@@ -1827,7 +1842,7 @@ fn QuizCard(
 ) -> impl IntoView {
     let actions = expect_context::<Actions>();
     let next = here();
-    let name = format!("choice-{id}");
+    let legend = question.clone();
     let body = if answered {
         let options = options
             .into_iter()
@@ -1856,7 +1871,7 @@ fn QuizCard(
                 <input type="hidden" name="item" value=id.to_string()/>
                 <input type="hidden" name="next" value=next/>
                 <fieldset class="space-y-1.5">
-                    <legend class="sr-only">{name}</legend>
+                    <legend class="sr-only">{legend}</legend>
                     {options}
                 </fieldset>
                 <Button size=ButtonSize::Sm>"Answer"</Button>
@@ -2003,7 +2018,7 @@ fn Composer(
 /// Sheet below it, whose toggle sits fixed in the top bar's right corner. One `Transition`
 /// reads the thread once for both, and keeps the old thread on screen while it refetches.
 #[component]
-pub fn TutorSlot(thread: Resource<Result<ThreadView, ServerFnError>>, open: bool) -> impl IntoView {
+pub fn TutorSlot(thread: Resource<Result<ThreadView, ServerFnError>>) -> impl IntoView {
     let query = use_query_map();
     let flash = move || {
         query.with_untracked(|q| {
@@ -2018,6 +2033,9 @@ pub fn TutorSlot(thread: Resource<Result<ThreadView, ServerFnError>>, open: bool
                 match thread.await {
                     Ok(t) => {
                         let sheet = t.clone();
+                        // From this request's `?tutor=`, so an entry link opens the Sheet after
+                        // a client-side navigation too.
+                        let open = t.open;
                         view! {
                             <aside
                                 class="hidden border-l bg-background xl:sticky xl:top-0 xl:flex xl:h-screen xl:flex-col"
@@ -2086,7 +2104,7 @@ fn palette_rows(data: &PaletteData) -> Vec<(String, PaletteRow, bool)> {
         let ask = PaletteRow {
             label: format!("Ask the Tutor: \"{}\"", data.q),
             hint: if data.agent_on {
-                "Sends the question to the Tutor".to_string()
+                "Opens the Tutor with this question".to_string()
             } else {
                 "Agent off. Graph answer below instead.".to_string()
             },
@@ -2175,6 +2193,12 @@ fn DialogBody(open: RwSignal<bool>) -> impl IntoView {
             .map(|d| palette_rows(&d))
             .unwrap_or_default()
     };
+    // The selected row, or the next enabled one when it is disabled (the offline Ask row).
+    let current = move || {
+        let list = rows();
+        let i = selected.get();
+        (i..list.len()).chain(0..i).find(|&j| !list[j].2)
+    };
     let input = NodeRef::<leptos::html::Input>::new();
     Effect::new(move |_| {
         if let Some(el) = input.get() {
@@ -2202,7 +2226,7 @@ fn DialogBody(open: RwSignal<bool>) -> impl IntoView {
             "Enter" => {
                 e.prevent_default();
                 let list = rows();
-                if let Some((_, row, false)) = list.get(selected.get_untracked()) {
+                if let Some((_, row, _)) = untrack(current).and_then(|i| list.get(i)) {
                     run_key(row.href.clone());
                 }
             }
@@ -2244,7 +2268,7 @@ fn DialogBody(open: RwSignal<bool>) -> impl IntoView {
                         .map(|(i, (group, row, disabled))| {
                             let run = run.clone();
                             let href = row.href.clone();
-                            let is = move || selected.get() == i;
+                            let is = move || current() == Some(i);
                             view! {
                                 <li
                                     role="option"

@@ -205,7 +205,7 @@ JavaScript off.
 | `src/gap.rs` | Gap computation, the head-start count and `PlanError` |
 | `src/path.rs` | Ordered steps, append-only `PathHistory`, `PathEdit`, dry runs and the version diff |
 | `src/progress.rs` | `Evidence`, derived `StepState` and the next step |
-| `src/db.rs` | `Db`: SQLite through sqlx with runtime queries; profiles, claimed skills, insert-only path version rows, the insert-only evidence log (with the MC feedback and its source) the insert-only `reviews` table of explanation grades, and the insert-only chat thread, proposals and proposal decisions; seeds "Sam (demo)" |
+| `src/db.rs` | `Db`: SQLite through sqlx with runtime queries; profiles, claimed skills, insert-only path version rows, the insert-only evidence log (with the MC feedback and its source), the insert-only `reviews` table of explanation grades, and the insert-only chat thread, proposals and proposal decisions; seeds "Sam (demo)" |
 | `src/chat.rs` | Server only. The Tutor's slash-command parser and handlers, quizzes, the proposal builder (dry run and graph summary note) and the palette search; no agent calls |
 | `src/agent/` | Server only. `mod.rs`: the `Tutor` trait and `OfflineTutor`; `claude.rs`: `ClaudeTutor`, the bounded loop, the chat turn, the fallbacks, the note cache and `AGENT_FAULT`; `tools.rs`: the read-only tools; `model.rs`: the Messages API types, `HttpModel` over reqwest, the redacting `ApiKey` and `ScriptedModel` for tests |
 | `src/app.rs` | The Leptos app: HTML shell, routes and the app shell (sidebar with the profile switcher, top bar with search and the status chip slot, the Tutor column or Sheet, Cmd+K) |

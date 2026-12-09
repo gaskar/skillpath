@@ -178,7 +178,6 @@ pub fn Shell(nav: Nav, title: &'static str, children: Children) -> impl IntoView
         },
         |(_, step, tutor, say)| chat_thread(step, tutor, say),
     );
-    let tutor_open = move || query.with_untracked(|q| q.get("tutor").is_some());
     // A message stored with `stream=1` comes back as its id: read the reply over SSE.
     Effect::new(move |_| {
         if let Some(Ok(Some(_id))) = actions.send_message.value().get() {
@@ -264,7 +263,7 @@ pub fn Shell(nav: Nav, title: &'static str, children: Children) -> impl IntoView
                     {children()}
                 </main>
             </div>
-            <TutorSlot thread=thread open=tutor_open()/>
+            <TutorSlot thread=thread/>
         </div>
         <CommandDialog open=palette/>
     }

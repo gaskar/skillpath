@@ -12,7 +12,7 @@ review: quick
 review_source: pinned
 lenses_ran: [quick]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - _bmad-output/epic-skillpath/tickets/story-sam-plans-with-the-tutor-in-the-chat-panel.md
   - _bmad-output/epic-skillpath/tickets/story-the-tutor-personalises-and-grades-through-claude-and-degrade-plan.md
@@ -156,6 +156,18 @@ deferred: []
   - `[low]` `[patch]` `back_to` kept other pages' one-shot flash codes, re-showing old alerts after a chat post — it also strips `error`, `result`, `saved`, `new`, `invalid` (98dc582).
   - `[low]` `[patch]` two concurrent answers to one quiz both passed the answered-once check — `answer_quiz` takes a claim on the quiz item and re-checks under it; test `racing_quiz_answers_store_one` (98dc582).
 
+### 2026-12-09 — Review pass (follow-up)
+- verdicts: 8 findings — high 0, medium 1, low 7, false 0, maybe-false 0
+- findings:
+  - `[medium]` `[patch]` With JavaScript on, the entry links ("Ask about this step", "I already know this", "Explain in my terms") did not open the Tutor Sheet below 1280 px: `Shell` read `?tutor=` once with `with_untracked` and `TutorSlot` re-rendered the Sheet with that first-load bool after a client-side navigation, while `ThreadView.open` was dropped (REQ-30, REQ-48) — the Sheet now takes `open` from the refetched `ThreadView` (the thread resource already tracks `tutor`); the fixed prop and `tutor_open` are removed. Checked in the browser on port 3100: on `/path`, clicking an entry link changed the Sheet from closed to open with no reload.
+  - `[low]` `[patch]` Reject and Re-check posted without the proposal claim Accept takes, so a double-clicked Re-check stored two fresh cards and a Reject racing an Accept could record `rejected` after a version was created (REQ-33/34, INV-7) — both now take `Claim::take(&state.running, -p.id)` and re-read the proposal under it, as Accept does.
+  - `[low]` `[reject]` Accept writes the version, the decision and the version event in separate statements, so a database failure between them leaves the proposal pending beside a new version (REQ-33, REQ-41) — needs a local SQLite write to fail mid-request, not met in everyday use; the fix is a shared transaction across three `Db` methods, new structure.
+  - `[low]` `[reject]` The top-bar mode chip is wrapped in `hidden sm:inline-flex`, so "Agent offline" is not in the top bar below 640 px (EXPERIENCE.md "Any page / Agent offline") — the Tutor header shows the same mode text and generated-note pages show the "Agent offline" page alert; showing the chip at 390 px pushes the header past the viewport (REQ-48), so the fix is a header layout change, not a deletion.
+  - `[low]` `[patch]` The palette Ask row hint said "Sends the question to the Tutor" while its link only opens the Tutor with the text pre-filled (REQ-37) — hint now "Opens the Tutor with this question". The agent-off hint "Agent off. Graph answer below instead." is EXPERIENCE.md's copy verbatim, with the graph go-to rows below, so it is unchanged.
+  - `[low]` `[patch]` In the Cmd+K dialog offline, row 0 is the disabled Ask row, so the first Enter after typing did nothing until an arrow key moved the selection (REQ-37 manual check) — the highlighted and Enter-run row is the selected row or the next enabled one, so Enter runs the first command or go-to row as in the mockup's agent-off state.
+  - `[low]` `[patch]` The quiz fieldset's screen-reader legend read `choice-{id}` (accessible name "choice-12") — the legend is now the question text; the unused `name` binding is gone.
+  - `[low]` `[patch]` README `src/db.rs` row missed a comma before "the insert-only `reviews` table" (INV-8 row text) — comma added.
+
 ## Design Notes
 
 - **Two send paths, one turn.** The composer `ActionForm` carries a hidden `stream` field, `0` in the server render and set to `1` by an `Effect` after hydration. `stream=0`: `send_message` stores the user item, runs the slash command or the bounded turn (at most 20 s), stores the reply items, and redirects to `next` (the page renders the complete reply). `stream=1`: it stores the user item and returns its id; the panel opens `EventSource("/chat/stream/{id}")`; the handler runs the same turn, forwarding tool rows as they finish, then the reply text as `token` chunks, stores the items, and sends `done`; the panel then refetches the thread. Slash commands with `stream=1` are answered inside `send_message` too (no SSE needed); the panel just refetches.
@@ -190,32 +202,35 @@ deferred: []
 
 Status: built
 
-**Summary:** The Tutor is a docked chat panel (right column from 1280 px, a right-side Sheet below) in story 7's shell, with a thread per profile stored in insert-only tables. Plain questions run a `Tutor::chat` turn through story 4's bounded loop with the last 6 thread items, the step context and the rejected edits; tool rows and the reply stream over `GET /chat/stream/{msg}` (`tool`, `token`, `error`, `done`), read with `EventSource` when JavaScript is on, and the full reply renders after a plain post when it is off. Proposals are one validated, dry-run `PathEdit`; Accept creates a version and a version event, Reject is recorded and not re-proposed, out-of-date cards offer Re-check, and the versions page shows "Why the path changed". Slash commands (`/explain`, `/quiz`, `/skip` with quiz first, `/goal`, `/add-gap`, `/remove-gap`, `/evidence`, `/retry`), `/palette` and the Cmd+K dialog work with no agent. Commits: `526accb` (code), `bfad2a9` (work log hash), `98dc582` (review fixes), `ff5f18e` (work log hash).
+**Summary:** The Tutor is a docked chat panel (right column from 1280 px, a right-side Sheet below) in story 7's shell, with a thread per profile stored in insert-only tables. Plain questions run a `Tutor::chat` turn through story 4's bounded loop with the last 6 thread items, the step context and the rejected edits; tool rows and the reply stream over `GET /chat/stream/{msg}` (`tool`, `token`, `error`, `done`), read with `EventSource` when JavaScript is on, and the full reply renders after a plain post when it is off. Proposals are one validated, dry-run `PathEdit`; Accept creates a version and a version event, Reject is recorded and not re-proposed, out-of-date cards offer Re-check, and the versions page shows "Why the path changed". Slash commands (`/explain`, `/quiz`, `/skip` with quiz first, `/goal`, `/add-gap`, `/remove-gap`, `/evidence`, `/retry`), `/palette` and the Cmd+K dialog work with no agent. Commits: `526accb` (code), `bfad2a9` (work log hash), `98dc582` (first review fixes), `ff5f18e` (work log hash), plus this follow-up pass's fix commit.
 
 **Files changed:**
 - `migrations/0004_chat.sql`, `src/db.rs`: chat items, proposals, proposal decisions (insert-only); thread, proposal and change-note queries.
 - `src/chat.rs` (new): slash-command parser and handlers, quiz grading, proposal builder with graph summary note, palette search.
 - `src/agent/{mod,claude,tools}.rs`: `Tutor::chat`, shared graph answer, chat intent with memory, tool-row events, proposal validation and the rejected-edit filter.
-- `src/web/chat.rs` (new), `src/web/mod.rs`: chat server functions, SSE handler, panel, thread items, composer, `/palette`, Cmd+K dialog, run claims.
-- `src/app.rs`, `src/ui.rs`, `src/web/{path,home,versions}.rs`: shell column and Sheet, Search link, entry links, shared diff rows, change note.
-- `Cargo.toml`/`Cargo.lock`, `static/app.css`, `tests/web.rs` (20 new web tests), `README.md`, `.worklog/README.md` (D4, D6).
+- `src/web/chat.rs` (new), `src/web/mod.rs`: chat server functions, SSE handler, panel, thread items, composer, `/palette`, Cmd+K dialog, run claims. Follow-up pass: Sheet open state from the thread, claims on Reject and Re-check, Ask-row hint, Cmd+K Enter skips the disabled row, quiz legend.
+- `src/app.rs`, `src/ui.rs`, `src/web/{path,home,versions}.rs`: shell column and Sheet, Search link, entry links, shared diff rows, change note. Follow-up pass: the fixed `tutor_open` prop removed.
+- `Cargo.toml`/`Cargo.lock`, `static/app.css`, `tests/web.rs` (20 new web tests), `README.md` (follow-up: one comma), `.worklog/README.md` (D4, D6).
 
-**Review findings:** 8 findings, all patched (3 medium, 5 low); none deferred or rejected.
+**Review findings:**
+- First pass: 8 findings, all patched (3 medium, 5 low).
+- Follow-up pass: 8 findings (1 medium, 7 low). Patched 6: Sheet not opening on client-side entry links (medium), Reject/Re-check without the proposal claim, Ask-row hint copy, Cmd+K Enter on the disabled Ask row, quiz legend, README comma. Deferred: none. Rejected 2: Accept's three writes are not one transaction (needs a mid-request SQLite failure; fix is a cross-method transaction); mode chip hidden below 640 px (mode shown in the Tutor header and page alerts; showing it overflows the 390 px header, a layout change).
 
-**Follow-up review recommended:** true. This first pass patched three `medium` entries; the remaining unverified risk is the concurrency of the run claims (Accept, Retry, stream and quiz claims sharing one in-memory set) and the brief "No reply yet." Retry shown right after a JavaScript-on send before the stream claims the message. Patched counts: high 0, medium 3, low 5.
+**Follow-up review recommended:** false. This was the follow-up pass and it patched no `high` finding. Patched counts this pass: high 0, medium 1, low 5.
 
-**Verification:**
+**Verification (after the follow-up patches):**
 - `cargo fmt --check` clean; `cargo test --features ssr`: 67 unit and 59 web tests pass.
 - Both clippy commands (`ssr` all targets; `hydrate` on wasm32) clean with `-D warnings`.
-- `cargo leptos build` succeeds after the fixes.
-- Protected planner files, `skills.json` and migrations 0001-0003 unchanged since the baseline.
-- `grep "(planned)" README.md` matches only the legend line.
-- `git log --grep="Decision: D4" --grep="Decision: D6" --all-match` lists `526accb`; `98dc582` and `ff5f18e` carry both as parsed trailers.
-- Browser checks (implementer, port 3100, fresh DB, before the review fixes): no key and `AGENT_FAULT=timeout`, streaming tool rows and text, failure notice with Retry, Accept of a `/goal` proposal, Cmd+K with "own", widths 1440/1024/390 via same-origin iframes with no horizontal scroll, no hydration warnings. Not re-run after the review fixes (server logic plus one small "No reply yet." line).
+- `cargo leptos build` succeeds.
+- Protected planner files, `skills.json` and migrations 0001-0003 unchanged since the baseline (`git diff --quiet` exit 0).
+- `grep -n "(planned)" README.md` matches only the legend line.
+- `git log --grep="Decision: D4" --grep="Decision: D6" --all-match` lists `526accb`.
+- Browser, port 3100, fresh DB, no key: server render of `/path?step=2&tutor=ask` has the Sheet `open`, `/path` has it closed; on `/path` with JavaScript on, clicking an entry link navigated client-side and the Sheet went from closed to open; no app console warnings or hydration warnings. The Cmd+K Enter change and the Reject/Re-check claims were checked by build, clippy and the existing tests only (no new test, no browser run of Cmd+K this pass).
 
 **Residual risks:**
 - Live-key chat (real agent answer and proposal) not run: no key overnight, user to try in the morning. The reply is chunked into `token` events after the non-streaming API call returns.
 - Offline `/goal project "Rust web API with axum"` truthfully drops all Rust steps, since that text is not a graph skill (existing planner behaviour); story 6's demo should choose its goal accordingly.
 - JavaScript-off browser session not run; the plain-form paths are covered by integration tests.
 - Cmd+K does not trap Tab focus; thread times show in UTC; each streamed message leaves a few event listeners until reload.
-
+- Rejected this pass: Accept is not one transaction; the top-bar mode chip is hidden below 640 px.
+- Re-rendering the thread (after a send) re-creates the Sheet with the state of `?tutor=`, so a Sheet opened by its toggle on a page without `?tutor=` may close after a refetch; not reported by the review and not checked in the browser this pass.
