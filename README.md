@@ -184,7 +184,7 @@ fault is injected.
 |---|---|
 | No API key | Offline mode: the chip says "Offline mode", every label shows `graph`, no agent card or alert. |
 | A tool round times out, is rate limited or fails upstream | The server runs the intent's tools itself (note: `read_profile`, `read_step`, `transfer_table`; grading: `read_step`, `read_answer`; goal: `read_profile`, `graph_search`) and makes one call with no tools and those results. If that fails too, the rows below apply. |
-| Timeout (20 s, or `AGENT_FAULT=timeout`) | The graph note, with the warning alert "The agent did not answer in 20 s. Showing the graph answer instead." |
+| Timeout (20 s, 75 s on the Claude Code CLI, or `AGENT_FAULT=timeout`) | The graph note, with the warning alert "The agent did not answer in 20 s. Showing the graph answer instead." (the number is the active backend's turn budget). |
 | Malformed JSON (or `AGENT_FAULT=badjson`) | Exactly one repair call; still malformed, the graph note with the line "The agent reply could not be read, even after one retry." (no alert). |
 | Rate limited (429) or upstream error (529, 5xx, other 4xx, network) | The last good agent note for that step, labelled `cache` with "from path v{n}, {age} ago"; with none, the graph note and "Agent offline, showing the graph path." |
 | Unknown skill id | Every id is checked against the graph. An unknown cite or suggested skill is shown flagged "Not in the skill graph." with no add control; the profile, gaps and path are unchanged. |

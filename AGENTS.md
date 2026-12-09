@@ -18,7 +18,7 @@ annotates, grades and proposes.
 |---|---|
 | `src/graph.rs`, `src/transfer.rs`, `src/profile.rs`, `src/gap.rs`, `src/path.rs`, `src/progress.rs` | Pure planner core. No web, database or LLM code. Compiles for both targets |
 | `src/db.rs` | `ssr` only. SQLite through sqlx with runtime queries; version, evidence, review and chat rows are insert-only |
-| `src/agent/` | `ssr` only. `Tutor` trait, `OfflineTutor`, `ClaudeTutor` (bounded loop, fallbacks, `AGENT_FAULT`), read-only tools, Messages API types |
+| `src/agent/` | `ssr` only. `Tutor` trait, `OfflineTutor`, `ClaudeTutor` (bounded loop, fallbacks, `AGENT_FAULT`), read-only tools, Messages API types, `CliModel` in `cli.rs` (the Claude Code CLI backend) |
 | `src/chat.rs` | `ssr` only. Slash commands, quizzes, proposal cards, palette search; no agent calls |
 | `src/web/` | Leptos pages and server functions, one file per page area, plus the `/chat/stream/{msg}` SSE handler |
 | `src/app.rs`, `src/ui.rs` | Router and app shell; hand-ported shadcn components |
@@ -63,6 +63,14 @@ cargo leptos serve
 Open http://localhost:3000. With no environment variables the app runs offline. Optional:
 `ANTHROPIC_API_KEY` (export it in the shell, never write it to a file) and
 `AGENT_FAULT=timeout|badjson` to force the agent failure paths without a key.
+
+`AGENT_BACKEND=claude-cli` runs the Tutor through the Claude Code CLI (`claude -p`, headless, no
+tools) when no API key is set; an API key wins. Its turn budget is 75 s with 30 s per call (20 s
+per turn on the API), and the timeout notice names the active budget. `SKILLPATH_CLI_MODEL`
+picks the `--model` alias (default `sonnet`) and `SKILLPATH_CLAUDE_BIN` the binary (default
+`claude` on `PATH`). Every backend, offline included, applies the scope guard (decision D8):
+an out-of-scope request gets the fixed notice "I can only help with your Rust learning path."
+with in-scope suggestions, and model text is never shown for a decline.
 
 ## Test
 

@@ -668,7 +668,7 @@ impl ClaudeTutor {
                 }
             }
             Ok(_) | Err(AgentError::BadJson) => fallback(Notice::CouldNotRead),
-            Err(AgentError::Timeout) => fallback(Notice::Timeout),
+            Err(AgentError::Timeout) => fallback(Notice::timeout(self.turn_budget)),
             Err(AgentError::RateLimited | AgentError::Upstream(_)) => match cached {
                 Some(c) => Note {
                     text: c.text,
@@ -718,7 +718,7 @@ impl ClaudeTutor {
             },
             Ok(TutorReply::Decline { .. }) => Review::Pending(Notice::OutOfScope),
             Ok(_) | Err(AgentError::BadJson) => Review::Pending(Notice::CouldNotRead),
-            Err(AgentError::Timeout) => Review::Pending(Notice::Timeout),
+            Err(AgentError::Timeout) => Review::Pending(Notice::timeout(self.turn_budget)),
             Err(AgentError::RateLimited | AgentError::Upstream(_)) => {
                 Review::Pending(Notice::Offline)
             }
@@ -776,7 +776,7 @@ impl ClaudeTutor {
             }
             Ok(TutorReply::Decline { .. }) => empty(Notice::OutOfScope),
             Ok(TutorReply::Quiz { .. }) | Err(AgentError::BadJson) => empty(Notice::CouldNotRead),
-            Err(AgentError::Timeout) => empty(Notice::Timeout),
+            Err(AgentError::Timeout) => empty(Notice::timeout(self.turn_budget)),
             Err(AgentError::RateLimited | AgentError::Upstream(_)) => empty(Notice::Offline),
         }
     }
@@ -838,7 +838,7 @@ impl ClaudeTutor {
                 };
             }
             Ok(_) | Err(AgentError::BadJson) => Notice::CouldNotRead,
-            Err(AgentError::Timeout) => Notice::Timeout,
+            Err(AgentError::Timeout) => Notice::timeout(self.turn_budget),
             Err(AgentError::RateLimited | AgentError::Upstream(_)) => Notice::Offline,
         };
         // INV-4: a failed turn shows the graph answer with its notice, never the scope notice.
@@ -1074,10 +1074,57 @@ mod tests {
         let step = first_step(&ctx);
         let note = block(tutor.note(&ctx, &step));
         assert_eq!(note.source, Source::Graph);
-        assert_eq!(note.notice, Some(Notice::Timeout));
+        assert_eq!(note.notice, Some(Notice::timeout(TURN_BUDGET)));
         assert_eq!(
             block(tutor.review(&ctx, &step, 0, "because")),
-            Review::Pending(Notice::Timeout)
+            Review::Pending(Notice::timeout(TURN_BUDGET))
+        );
+    }
+
+    #[test]
+    fn the_timeout_notice_names_the_active_turn_budget() {
+        let ctx = context();
+        let tutor = ClaudeTutor::new(Arc::new(Panics), Some(Fault::Timeout)).with_budget(
+            crate::agent::cli::CLI_TURN_BUDGET,
+            crate::agent::cli::CLI_ROUND_TIMEOUT,
+        );
+        let step = first_step(&ctx);
+        let notice = block(tutor.note(&ctx, &step)).notice.expect("notice");
+        assert_eq!(notice, Notice::Timeout { secs: 75 });
+        assert_eq!(
+            notice.message(),
+            "The agent did not answer in 75 s. Showing the graph answer instead."
+        );
+        assert_eq!(
+            Notice::timeout(TURN_BUDGET).message(),
+            "The agent did not answer in 20 s. Showing the graph answer instead."
+        );
+    }
+
+    #[test]
+    fn a_stored_timeout_notice_reads_back_old_and_new() {
+        let legacy: Notice = serde_json::from_str(r#""Timeout""#).expect("legacy");
+        assert_eq!(legacy, Notice::Timeout { secs: 20 });
+        let current = Notice::Timeout { secs: 75 };
+        let json = serde_json::to_string(&current).expect("json");
+        assert_eq!(
+            serde_json::from_str::<Notice>(&json).expect("current"),
+            current
+        );
+        let offline: Notice = serde_json::from_str(r#""Offline""#).expect("offline");
+        assert_eq!(offline, Notice::Offline);
+        // A chat row stored before the budget was recorded, as the thread reads it back.
+        let row =
+            r#"{"kind":"failure","text":"graph answer","cites":[],"notice":"Timeout","msg":1}"#;
+        match serde_json::from_str::<crate::web::chat::ItemView>(row).expect("row") {
+            crate::web::chat::ItemView::Failure { notice, .. } => {
+                assert_eq!(notice, Notice::Timeout { secs: 20 })
+            }
+            other => panic!("not a failure: {other:?}"),
+        }
+        assert_eq!(
+            Notice::timeout(Duration::from_millis(300)),
+            Notice::Timeout { secs: 1 }
         );
     }
 
@@ -1352,7 +1399,7 @@ mod tests {
             Some(&tx),
         ));
         assert_eq!(reply.source, Source::Graph);
-        assert_eq!(reply.notice, Some(Notice::Timeout));
+        assert_eq!(reply.notice, Some(Notice::timeout(TURN_BUDGET)));
         assert!(!reply.text.is_empty());
         assert_eq!(reply.proposal, None);
         // The graph prefetch still reports its tool rows.
@@ -1450,7 +1497,7 @@ mod tests {
         };
         let reply = block(tutor.chat(&ctx, &turn, None));
         assert_eq!(reply.declined, None);
-        assert_eq!(reply.notice, Some(Notice::Timeout));
+        assert_eq!(reply.notice, Some(Notice::timeout(TURN_BUDGET)));
         assert_eq!(reply.source, Source::Graph);
         assert_eq!(
             reply.text,

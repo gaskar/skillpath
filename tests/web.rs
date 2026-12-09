@@ -3073,7 +3073,7 @@ fn retry_and_stream_only_for_unanswered_questions() {
         let failure = ItemView::Failure {
             text: "graph answer".into(),
             cites: Vec::new(),
-            notice: skillpath::web::Notice::Timeout,
+            notice: skillpath::web::Notice::Timeout { secs: 20 },
             msg,
             answered: false,
         };

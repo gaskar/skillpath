@@ -83,9 +83,10 @@ impl Source {
 /// Why an agent answer is not shown. The copy is fixed here; agent text never reaches an
 /// alert.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "NoticeWire")]
 pub enum Notice {
-    /// The agent did not answer within the 20 s turn budget.
-    Timeout,
+    /// The agent did not answer within the active backend's turn budget of `secs` seconds.
+    Timeout { secs: u64 },
     /// Rate limited or an upstream failure, with no cached answer.
     Offline,
     /// The reply was malformed, even after one repair call.
@@ -97,15 +98,64 @@ pub enum Notice {
 /// The fixed notice for an out-of-scope request (decision D8). Agent text never replaces it.
 pub const SCOPE_NOTICE: &str = "I can only help with your Rust learning path.";
 
+/// The turn budget a timeout notice stored before the budget was recorded stands for: the
+/// Messages API backend's 20 s.
+const LEGACY_TIMEOUT_SECS: u64 = 20;
+
+/// How a [`Notice`] is read back: the current shape, or the bare `"Timeout"` that chat rows
+/// stored before the notice carried its budget.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum NoticeWire {
+    Current(NoticeCurrent),
+    Legacy(NoticeLegacy),
+}
+
+#[derive(Deserialize)]
+enum NoticeCurrent {
+    Timeout { secs: u64 },
+    Offline,
+    CouldNotRead,
+    OutOfScope,
+}
+
+#[derive(Deserialize)]
+enum NoticeLegacy {
+    Timeout,
+}
+
+impl From<NoticeWire> for Notice {
+    fn from(wire: NoticeWire) -> Notice {
+        match wire {
+            NoticeWire::Current(NoticeCurrent::Timeout { secs }) => Notice::Timeout { secs },
+            NoticeWire::Current(NoticeCurrent::Offline) => Notice::Offline,
+            NoticeWire::Current(NoticeCurrent::CouldNotRead) => Notice::CouldNotRead,
+            NoticeWire::Current(NoticeCurrent::OutOfScope) => Notice::OutOfScope,
+            NoticeWire::Legacy(NoticeLegacy::Timeout) => Notice::Timeout {
+                secs: LEGACY_TIMEOUT_SECS,
+            },
+        }
+    }
+}
+
 impl Notice {
-    pub fn message(self) -> &'static str {
+    /// The timeout notice for a turn budget, shown in whole seconds rounded up.
+    pub fn timeout(budget: std::time::Duration) -> Notice {
+        Notice::Timeout {
+            secs: budget.as_secs() + u64::from(budget.subsec_nanos() > 0),
+        }
+    }
+
+    pub fn message(self) -> String {
         match self {
-            Notice::Timeout => {
-                "The agent did not answer in 20 s. Showing the graph answer instead."
+            Notice::Timeout { secs } => {
+                format!("The agent did not answer in {secs} s. Showing the graph answer instead.")
             }
-            Notice::Offline => "Agent offline, showing the graph path.",
-            Notice::CouldNotRead => "The agent reply could not be read, even after one retry.",
-            Notice::OutOfScope => SCOPE_NOTICE,
+            Notice::Offline => "Agent offline, showing the graph path.".to_string(),
+            Notice::CouldNotRead => {
+                "The agent reply could not be read, even after one retry.".to_string()
+            }
+            Notice::OutOfScope => SCOPE_NOTICE.to_string(),
         }
     }
 

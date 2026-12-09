@@ -1169,7 +1169,7 @@ pub mod server {
             tokio::time::sleep(TOKEN_PAUSE).await;
         }
         if let Some(notice) = reply.notice {
-            let _ = tx.send(event("error", notice.message()));
+            let _ = tx.send(event("error", &notice.message()));
         }
         let last = store_reply(state, &ctx, msg, &reply).await?;
         Ok(Some(last))
