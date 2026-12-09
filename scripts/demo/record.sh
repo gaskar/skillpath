@@ -2,8 +2,11 @@
 # Record the skillpath demo video (docs/demo/skillpath-demo.mp4).
 #
 # Usage, from anywhere:
-#   scripts/demo/record.sh            # build release, record the three segments, encode
-#   SKIP_BUILD=1 scripts/demo/record.sh   # reuse an existing `cargo leptos build --release`
+#   ANTHROPIC_API_KEY=... scripts/demo/record.sh     # build release, record, encode
+#   AGENT_BACKEND=claude-cli scripts/demo/record.sh  # same, live agent via the Claude Code CLI
+#   SKIP_BUILD=1 ...                                 # reuse an existing release build
+#   scripts/demo/record.sh --offline                 # rehearsal with no live agent; writes
+#                                                    # target/demo/skillpath-demo-offline.mp4
 #
 # Needs: cargo-leptos, ffmpeg, node, and a global `npm i -g playwright` with Chromium
 # installed (`playwright install chromium`). This is tooling only: the product has no JS build.
@@ -11,15 +14,34 @@
 # Each segment runs the release server on 127.0.0.1:3100 from a scratch directory with a
 # fresh SQLite database (the repo's own skillpath.db is never touched), because AGENT_FAULT
 # is read once at startup:
-#   1. offline   - no key, no fault: profile, gaps, path, check + versions, Tutor chat
-#   2. timeout   - AGENT_FAULT=timeout: the graph fallback with the timeout notice
-#   3. badjson   - AGENT_FAULT=badjson: the could-not-read fallback
-# No API key is used; ANTHROPIC_API_KEY is unset for every run.
+#   1. main    - live agent, no fault: profile, gaps, path, check + versions, Tutor chat with
+#                Claude (ANTHROPIC_API_KEY or AGENT_BACKEND=claude-cli passed through)
+#   2. timeout - AGENT_FAULT=timeout, no key: the graph fallback with the timeout notice
+# Without a key or AGENT_BACKEND the script refuses to record, unless --offline is given.
+# The key is only passed to the server's environment; it is never printed or written.
+# The final video must be 90 s or less; a longer result is not written.
 set -euo pipefail
+
+OFFLINE=0
+for arg in "$@"; do
+  case "$arg" in
+    --offline) OFFLINE=1 ;;
+    *) echo "usage: record.sh [--offline]" >&2; exit 2 ;;
+  esac
+done
+key_set=0
+case "${ANTHROPIC_API_KEY:-}" in *[![:space:]]*) key_set=1 ;; esac
+if [ "$OFFLINE" = 0 ] && [ "$key_set" = 0 ] && [ "${AGENT_BACKEND:-}" != "claude-cli" ]; then
+  echo "record.sh: the demo shows the live agent. Set ANTHROPIC_API_KEY or AGENT_BACKEND=claude-cli," >&2
+  echo "or pass --offline for a rehearsal recording (written to target/demo/, not docs/demo/)." >&2
+  exit 1
+fi
 
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 PORT=3100
 OUT="$REPO/docs/demo/skillpath-demo.mp4"
+[ "$OFFLINE" = 1 ] && OUT="$REPO/target/demo/skillpath-demo-offline.mp4"
+MAX_SECONDS=90
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/skillpath-demo.XXXXXX")"
 SERVER_PID=""
 
@@ -53,14 +75,20 @@ PLAYWRIGHT_MODULE="$(npm root -g)/playwright"
 export PLAYWRIGHT_MODULE
 
 run_segment() {
-  local name="$1" fault="$2"
+  local name="$1" fault="$2" live="$3"
   local dir="$WORK/$name"
+  local unset_live=()
   mkdir -p "$dir/video"
   cp "$REPO/Cargo.toml" "$REPO/skills.json" "$dir/"
-  echo "segment $name: starting server (AGENT_FAULT=${fault:-none})"
+  if [ "$live" = 1 ]; then
+    echo "segment $name: starting server (live agent, no fault)"
+  else
+    unset_live=(-u ANTHROPIC_API_KEY -u AGENT_BACKEND)
+    echo "segment $name: starting server (AGENT_FAULT=${fault:-none}, no live agent)"
+  fi
   (
     cd "$dir"
-    exec env -u ANTHROPIC_API_KEY \
+    exec env ${unset_live[@]+"${unset_live[@]}"} \
       AGENT_FAULT="$fault" \
       LEPTOS_OUTPUT_NAME=skillpath \
       LEPTOS_SITE_ROOT="$REPO/target/site" \
@@ -75,30 +103,40 @@ run_segment() {
     sleep 0.2
   done
   curl -fs "http://127.0.0.1:$PORT/" >/dev/null || { cat "$dir/server.log" >&2; exit 1; }
+  if [ "$live" = 1 ] && ! grep -q "^skillpath: agent on" "$dir/server.log"; then
+    echo "record.sh: the server did not start the live agent; its log says:" >&2
+    cat "$dir/server.log" >&2
+    exit 1
+  fi
   node "$REPO/scripts/demo/record.mjs" "$name" "http://127.0.0.1:$PORT" "$dir/video"
   kill "$SERVER_PID"; wait "$SERVER_PID" 2>/dev/null || true; SERVER_PID=""
   while lsof -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; do sleep 0.2; done
 }
 
-run_segment offline ""
-run_segment timeout timeout
-run_segment badjson badjson
+run_segment main "" $((1 - OFFLINE))
+run_segment timeout timeout 0
 
-# Trim each segment's blank lead-in (written by record.mjs), join, and encode once.
+# Trim each segment's blank lead-in, cut it to length and speed up the live waits (the
+# filter written by record.mjs), join, and encode once.
 LIST="$WORK/concat.txt"
 : >"$LIST"
-for name in offline timeout badjson; do
+for name in main timeout; do
   dir="$WORK/$name/video"
   src="$(ls "$dir"/*.webm | head -1)"
   lead="$(cat "$dir/lead.txt")"
-  length="$(cat "$dir/length.txt")"
-  ffmpeg -v error -y -ss "$lead" -t "$length" -i "$src" -an \
-    -vf "scale=1440:900:flags=lanczos,fps=30,format=yuv420p" \
+  ffmpeg -v error -y -ss "$lead" -i "$src" -an \
+    -filter_complex "$(cat "$dir/filter.txt")" -map "[out]" \
     -c:v libx264 -preset slow -crf 20 "$WORK/$name.mp4"
   echo "file '$WORK/$name.mp4'" >>"$LIST"
 done
-mkdir -p "$(dirname "$OUT")"
 ffmpeg -v error -y -f concat -safe 0 -i "$LIST" \
-  -c:v libx264 -preset slow -crf 22 -pix_fmt yuv420p -movflags +faststart "$OUT"
+  -c:v libx264 -preset slow -crf 22 -pix_fmt yuv420p -movflags +faststart "$WORK/final.mp4"
+duration="$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$WORK/final.mp4")"
+if ! awk -v d="$duration" -v m="$MAX_SECONDS" 'BEGIN { exit !(d <= m) }'; then
+  echo "record.sh: the video is $duration s, over $MAX_SECONDS s; $OUT not written" >&2
+  exit 1
+fi
+mkdir -p "$(dirname "$OUT")"
+mv "$WORK/final.mp4" "$OUT"
 ffprobe -v error -show_entries stream=codec_name,width,height,pix_fmt:format=duration,size "$OUT"
 echo "wrote $OUT"

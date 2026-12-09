@@ -198,24 +198,31 @@ JavaScript off.
 
 ## Demo
 
-- Video (3:00 or less, screen only, no narration track): [docs/demo/skillpath-demo.mp4](docs/demo/skillpath-demo.mp4)
+- Video (1:30 or less, screen only, no narration track): [docs/demo/skillpath-demo.mp4](docs/demo/skillpath-demo.mp4).
+  Until it is re-recorded with the live agent (command below), the committed file is the
+  earlier offline cut of 2:58.
 - Narration and storyboard with timestamps: [docs/demo-script.md](docs/demo-script.md)
 
-The video was recorded from the release build with no API key: one run in offline mode and
-one run each with `AGENT_FAULT=timeout` and `AGENT_FAULT=badjson`. To record it again (needs
-ffmpeg, node and a global `npm i -g playwright` with Chromium; this is tooling, not part of the
-app build):
+The video shows the live agent: the main run has the Tutor talking to Claude, then a second run
+with `AGENT_FAULT=timeout` shows the fallback when the LLM fails. To record it (needs ffmpeg,
+node and a global `npm i -g playwright` with Chromium; this is tooling, not part of the app
+build), give the script a live agent:
 
 ```sh
-scripts/demo/record.sh              # cargo leptos build --release, then record and encode
-SKIP_BUILD=1 scripts/demo/record.sh # reuse the release build
+ANTHROPIC_API_KEY=... scripts/demo/record.sh       # live agent through the API
+AGENT_BACKEND=claude-cli scripts/demo/record.sh    # live agent through the Claude Code CLI
+SKIP_BUILD=1 ...                                   # reuse the release build
+scripts/demo/record.sh --offline                   # rehearsal with no live agent
 ```
 
-It serves on port 3100 from a scratch directory with a fresh database per run, so your own
-`skillpath.db` is not touched, and writes `docs/demo/skillpath-demo.mp4`. A release build makes cargo-leptos
-download `wasm-opt`; with no network that step fails after the WASM bundle is written, and the
-script then builds the server with `cargo build --release --no-default-features --features ssr` and records with the
-unoptimised bundle (that is how the committed video was made).
+Without a key or `AGENT_BACKEND` it refuses to record, unless `--offline` is given; the offline
+rehearsal goes to `target/demo/skillpath-demo-offline.mp4`, not `docs/demo/`. The key is only
+passed to the server's environment, never printed or written. It serves on port 3100 from a
+scratch directory with a fresh database per run, so your own `skillpath.db` is not touched, and
+refuses to write a video longer than 90 s. A release build makes cargo-leptos download
+`wasm-opt`; with no network that step fails after the WASM bundle is written, and the script
+then builds the server with `cargo build --release --no-default-features --features ssr` and
+records with the unoptimised bundle.
 
 ## Pre-submit checklist
 

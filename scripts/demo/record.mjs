@@ -1,12 +1,16 @@
 // Drives one segment of the skillpath demo in Chromium at 1440x900 and records it.
 //
-//   node scripts/demo/record.mjs <offline|timeout|badjson> <base-url> <video-dir>
+//   node scripts/demo/record.mjs <main|timeout> <base-url> <video-dir>
 //
 // Normally run by scripts/demo/record.sh, which starts the matching server (fresh database,
 // port 3100) and sets PLAYWRIGHT_MODULE to the global playwright install. To run it directly,
 // set it yourself: PLAYWRIGHT_MODULE="$(npm root -g)/playwright" node scripts/demo/record.mjs ... Tooling only; the
 // app itself has no JavaScript build. Scene times match docs/demo-script.md: each scene starts
 // at its offset from the start of the video and the segment ends at its end time.
+//
+// Live agent turns take a variable time. The script waits for each reply to finish, then
+// writes an ffmpeg filter (filter.txt) that speeds up only that wait so it fills its fixed slot
+// in the final video. So the scene times hold whatever the reply latency was.
 //
 // The page gets two overlays, attached to <html> outside <body> so hydration is untouched:
 // a caption at the bottom left and a dot that shows where the script clicks.
@@ -24,7 +28,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE);
 
 const [segment, base, videoDir] = process.argv.slice(2);
 if (!segment || !base || !videoDir) {
-  console.error('usage: record.mjs <offline|timeout|badjson> <base-url> <video-dir>');
+  console.error('usage: record.mjs <main|timeout> <base-url> <video-dir>');
   process.exit(2);
 }
 
@@ -70,12 +74,29 @@ const page = await context.newPage();
 const videoStart = Date.now();
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// t0: real time of the segment's 0 s mark. saved: real ms removed so far by sped-up waits.
 let t0 = 0;
+let saved = 0;
+const waits = []; // { from, to, slot } in real seconds from t0
 const at = async (sec) => {
-  const wait = t0 + sec * 1000 - Date.now();
+  const wait = t0 + saved + sec * 1000 - Date.now();
   if (wait > 0) await sleep(wait);
   else if (wait < -300) console.warn(`  late by ${(-wait / 1000).toFixed(1)} s at ${sec} s`);
 };
+
+// Runs fn (a wait for a live reply) and gives it `slot` seconds of final video: a slower
+// reply is sped up in post; a faster one is padded by holding on the result (pad) or left as
+// it is (no pad, for page loads).
+async function liveWait(slot, fn, pad = true) {
+  const from = Date.now();
+  await fn();
+  const spent = Date.now() - from;
+  if (pad && spent < slot * 1000) await sleep(slot * 1000 - spent);
+  const to = Date.now();
+  if (to - from <= slot * 1000) return;
+  waits.push({ from: (from - t0) / 1000, to: (to - t0) / 1000, slot });
+  saved += to - from - slot * 1000;
+}
 
 async function caption(text) {
   await page.evaluate((t) => {
@@ -102,14 +123,14 @@ async function pointAt(locator) {
       el.style.top = `${y}px`;
     }
   }, [x, y]);
-  await sleep(550);
+  await sleep(450);
 }
 
 async function click(locator) {
   await pointAt(locator);
   await locator.click();
   await page.waitForLoadState('networkidle').catch(() => {});
-  await sleep(600);
+  await sleep(400);
   await page
     .evaluate(() => {
       const el = document.getElementById('demo-cursor');
@@ -118,8 +139,12 @@ async function click(locator) {
     .catch(() => {});
 }
 
+// Loads a page. With the live agent a page can wait on a model call (the step note), so once
+// the scene clock runs a load longer than 1 s is sped up to 1 s in post.
 async function go(path) {
-  await page.goto(base + path, { waitUntil: 'networkidle' });
+  const load = () => page.goto(base + path, { waitUntil: 'networkidle' });
+  if (t0) await liveWait(1, load, false);
+  else await load();
 }
 
 async function scrollTo(locator) {
@@ -140,148 +165,187 @@ async function sendToTutor(text) {
   await pointAt(box);
   await box.click();
   await box.fill('');
-  await box.pressSequentially(text, { delay: 45 });
-  await sleep(300);
+  await box.pressSequentially(text, { delay: 28 });
+  await sleep(200);
   await click(tutor().getByRole('button', { name: 'Send' }));
+}
+
+const threadItems = () => tutor().locator('ol[aria-label="Tutor thread"] > li');
+
+// Sends a message and waits (up to 60 s) until the reply is stored: the in-flight reply is
+// gone and the thread holds the message and its answer.
+async function askTutor(text, slot) {
+  const before = await threadItems().count();
+  await sendToTutor(text);
+  await liveWait(slot, async () => {
+    const deadline = Date.now() + 120000;
+    while (Date.now() < deadline) {
+      const live = await tutor().locator('[data-slot="tutor-live"]').count();
+      if (!live && (await threadItems().count()) >= before + 2) return;
+      await sleep(250);
+    }
+    throw new Error(`no finished reply to "${text}" after 120 s`);
+  });
+}
+
+// Opens a step from the path map. A client-side click on a map link changes the URL but not
+// the step card (only a full load does), so point at the link and then load its address.
+async function openStep(name) {
+  const link = page.getByRole('link', { name }).first();
+  const href = await link.getAttribute('href');
+  await pointAt(link);
+  await go(href);
+  const n = href.match(/step=(\d+)/)[1];
+  await page.locator(`#step-${n}`).waitFor();
+  return n;
 }
 
 // ---------------------------------------------------------------------------------------
 // Segments. Times are seconds from the start of the final video (see docs/demo-script.md).
+// The whole video is 88 s: main 0-74, timeout 74-88.
 
-async function offline() {
-  // Beat 1 (0:00-0:25): Skill profile.
+const SEGMENTS = {
+  main: { start: 0, end: 74 },
+  timeout: { start: 74, end: 88 },
+};
+
+async function main() {
+  // Scene 1 (0:00-0:06): Skill profile.
   await go('/profile');
   t0 = Date.now();
-  await caption('1 / Skill profile: Sam, a TypeScript developer. Goal: Stack Rust. Stored in SQLite.');
-  await sleep(4000);
+  await caption('1 / Skill profile: Sam, TypeScript dev. Goal: Stack Rust.');
+  await sleep(2200);
   await scrollTo(page.getByRole('heading', { name: 'Skills' }).first());
-  await sleep(4500);
-  await pointAt(page.getByRole('button', { name: 'Save profile' }));
-  await at(14);
-  await caption('1 / Profiles are stored: a second one can be created and switched to.');
-  await scrollTop();
-  await click(page.getByRole('link', { name: 'New profile' }).first());
-  await sleep(3500);
 
-  // Beat 2 (0:25-0:50): Gap analysis, remove one gap and add one.
-  await at(25);
+  // Scene 2 (0:06-0:17): Gap analysis, remove one gap and add one.
+  await at(6);
   await go('/gaps');
-  await caption('2 / Gap analysis from skills.json: head start first, then 17 gaps.');
-  await sleep(5000);
+  await caption('2 / Gaps from the skill graph. Remove: Macros.');
+  await sleep(1000);
   const macros = page.locator('tr', { hasText: 'concept:macros' });
   await scrollTo(macros);
-  await caption('2 / Remove a gap: Macros. Every gap edit creates a new path version.');
   await click(macros.getByRole('button', { name: /Remove/ }));
-  await sleep(2500);
-  await at(37);
+  await at(11.5);
   const select = page.getByLabel('Gap to add');
   await scrollTo(select);
-  await caption('2 / Add a gap from the skill graph: Docker.');
+  await caption('2 / Add: Docker. Each edit makes a new path version.');
   await pointAt(select);
   await select.selectOption({ label: 'Docker' });
-  await sleep(1200);
+  await sleep(400);
   await click(page.getByRole('button', { name: 'Add gap' }));
-  await sleep(1500);
   await scrollTo(page.locator('tr', { hasText: 'Docker' }).first());
 
-  // Beat 3 (0:50-1:10): Learning path.
-  await at(50);
+  // Scene 3 (0:17-0:25): Learning path.
+  await at(17);
   await go('/path');
-  await caption('3 / Learning path: prerequisites first. Known concepts are skipped with the reason.');
-  await sleep(5000);
-  await click(page.getByRole('link', { name: /Union types versus enums/ }).first());
-  await caption('3 / Each step: what you know in TypeScript, what differs in Rust, its kind and a check.');
-  await sleep(2500);
+  await caption('3 / Learning path: prerequisites first, known steps skipped.');
+  await sleep(2300);
+  const union = await openStep(/Union types versus enums/);
+  await caption('3 / Each step: TypeScript vs Rust, its kind, a check.');
+  await sleep(1000);
   await page.mouse.wheel(0, 380);
-  await sleep(4000);
 
-  // Beat 4 (1:10-1:45): Progress check, then a path change with carry-over.
-  await at(70);
-  await click(page.getByRole('link', { name: 'Answer the check question' }).first());
-  await caption('4 / Progress check: answer the step check, graded from the transfer table.');
-  await sleep(2500);
+  // Scene 4 (0:25-0:43): Progress check, next step, then a path change with the diff.
+  await at(25);
+  const check = `/path/steps/${union}/check`;
+  await pointAt(page.locator(`a[href="${check}"]`));
+  await go(check);
+  await caption('4 / Progress check: answer, graded. Step done.');
   await click(page.getByLabel('Compile error: non-exhaustive patterns'));
   await click(page.getByRole('button', { name: 'Check answer' }));
-  await sleep(4000);
-  await at(80);
+  await at(31);
   await go('/');
-  await caption('4 / The step is done; the home screen shows what comes next.');
-  await sleep(4500);
-  await at(87);
+  await caption('4 / Home shows progress and the next step.');
+  await at(34);
   await go('/gaps');
-  await caption('4 / Change the path: remove Lifetimes. That makes path v4.');
+  await caption('4 / Change the path: remove Lifetimes (v4).');
   const lifetimes = page.locator('tr', { hasText: 'concept:lifetimes' });
   await scrollTo(lifetimes);
   await click(lifetimes.getByRole('button', { name: /Remove/ }));
-  await sleep(1500);
-  await at(94);
+  await at(38);
   await go('/path/versions?from=3&to=4');
-  await caption('4 / Version diff: kept, dropped, inserted. The completed step carries over.');
-  await sleep(3500);
-  await page.mouse.wheel(0, 300);
+  await caption('4 / Version diff: kept, dropped. The done step carries over.');
 
-  // Beat 5 (1:45-2:20): the Tutor chat, offline.
-  await at(105);
+  // Scene 5 (0:43-1:14): the Tutor with the live agent: an off-topic request declined, tool
+  // rows and an agent answer, then a proposal from a plain request, accepted.
+  await at(43);
   await go('/path');
-  await click(page.getByRole('link', { name: /Ownership and moves/ }).first());
-  await caption('5 / Agent feature: the Tutor. No API key tonight, so it answers from the graph.');
-  await sleep(1500);
-  await sendToTutor('How is ownership different from JS references?');
-  await sleep(6000);
-  await at(119);
-  await caption('5 / Tool calls show as rows. A slash command proposes a path change as a dry run.');
-  await sendToTutor('/add-gap concept:macros');
-  await sleep(4500);
-  await at(130);
-  await caption('5 / Nothing changes until Accept. Accept creates path v5.');
-  await click(tutor().getByRole('button', { name: 'Accept' }).last());
-  await sleep(4500);
-  await at(140);
+  await openStep(/Ownership and moves/);
+  await caption('5 / Scoped agent: off-topic requests are declined.');
+  await askTutor('What is the weather now?', 2);
+  await at(49.5);
+  await caption('5 / In scope: the Tutor asks Claude, which calls read-only tools.');
+  await askTutor('How is ownership different from JS references?', 6);
+  await caption('5 / The answer is labelled source: agent.');
+  await at(61);
+  await caption('5 / Ask for a change: it comes back as a proposal.');
+  await askTutor('Put Macros back on my path.', 4);
+  const accept = tutor().getByRole('button', { name: 'Accept' }).last();
+  if (!(await accept.count())) {
+    console.warn('  the agent made no proposal; falling back to /add-gap concept:macros');
+    await askTutor('/add-gap concept:macros', 1);
+  }
+  await at(70);
+  await caption('5 / Nothing changes until Accept: path v5.');
+  await click(accept);
+  await at(SEGMENTS.main.end);
 }
 
-async function fault(kind) {
-  // Beat 6 (2:20-2:40) and beat 7 (2:40-2:58): the agent's failure paths on the same step.
-  const start = kind === 'timeout' ? 140 : 160;
-  const end = kind === 'timeout' ? 160 : 178;
-  await go('/');
-  t0 = Date.now() - start * 1000;
-  await caption(
-    kind === 'timeout'
-      ? '6 / Restarted with AGENT_FAULT=timeout: the agent never answers.'
-      : '7 / Restarted with AGENT_FAULT=badjson: the agent answers malformed JSON.',
-  );
-  await sleep(2500);
+async function timeout() {
+  // Scene 6 (1:14-1:28): the agent's failure path on the same step.
+  const { start, end } = SEGMENTS.timeout;
   await go('/path?step=5');
-  await caption(
-    kind === 'timeout'
-      ? '6 / Same step: the graph answer, a labelled timeout notice, and the chip says Agent offline.'
-      : '7 / One repair retry, then the graph answer with a could-not-read line. No error page.',
-  );
-  const notice = page.getByText(
-    kind === 'timeout' ? 'did not answer in 20 s' : 'could not be read, even after one retry',
-  );
+  t0 = Date.now() - start * 1000;
+  await caption('6 / LLM failure (AGENT_FAULT=timeout): graph answer, chip Agent offline.');
+  const notice = page.getByText('did not answer in 20 s');
   await scrollTo(notice.first());
-  await at(start + 11);
-  if (kind === 'timeout') {
-    await caption('6 / The Tutor chat degrades the same way: graph answer, notice and Retry.');
-    await sendToTutor('Why does my match not compile?');
-  } else {
-    await caption('Offline first: every capability works with no key; agent failures stay labelled.');
-  }
+  await at(start + 5);
+  await caption('6 / The chat degrades too: graph answer, notice, Retry.');
+  await sendToTutor('Why does my match not compile?');
   await at(end);
 }
 
-if (segment === 'offline') await offline();
-else if (segment === 'timeout' || segment === 'badjson') await fault(segment);
+if (segment === 'main') await main();
+else if (segment === 'timeout') await timeout();
 else throw new Error(`unknown segment ${segment}`);
 
+const segmentEnd = Date.now();
 await context.close();
 await browser.close();
-// For record.sh: seconds of lead-in before the first scene (to trim) and the segment length.
-// The fault segments shift t0 back by their start time, so add it back.
-const shift = segment === 'timeout' ? 140 : segment === 'badjson' ? 160 : 0;
-const length = segment === 'offline' ? 140 : segment === 'timeout' ? 20 : 18;
-const lead = ((t0 - videoStart) / 1000 + shift).toFixed(3);
-writeFileSync(join(videoDir, 'lead.txt'), lead);
-writeFileSync(join(videoDir, 'length.txt'), String(length));
-console.log(`segment ${segment}: done, lead ${lead} s, length ${length} s`);
+
+// For record.sh: seconds of lead-in before the first scene (to trim), and filter.txt, the
+// ffmpeg filter that cuts the segment to its slot and speeds up each live wait to its slot.
+// The timeout segment shifts t0 back by its start time, so add it back.
+// realEnd is where the recording really is, so a late scene makes the video longer (and
+// record.sh refuses a video over 90 s) instead of being cut off.
+const { start, end } = SEGMENTS[segment];
+const lead = (t0 - videoStart) / 1000 + start;
+const realEnd = (segmentEnd - t0) / 1000 - start;
+const pieces = [];
+let pos = 0;
+for (const w of waits) {
+  pieces.push({ from: pos, to: w.from, speed: 1 });
+  pieces.push({ from: w.from, to: w.to, speed: (w.to - w.from) / w.slot });
+  pos = w.to;
+}
+pieces.push({ from: pos, to: realEnd, speed: 1 });
+const parts = pieces
+  .filter((p) => p.to - p.from > 0.001)
+  .map(
+    (p, i) =>
+      `[0:v]trim=start=${p.from.toFixed(3)}:end=${p.to.toFixed(3)},` +
+      `setpts=(PTS-STARTPTS)/${p.speed.toFixed(4)}[p${i}]`,
+  );
+const filter =
+  parts.join(';\n') +
+  ';\n' +
+  parts.map((_, i) => `[p${i}]`).join('') +
+  `concat=n=${parts.length}:v=1:a=0,scale=${W}:${H}:flags=lanczos,fps=30,format=yuv420p[out]`;
+writeFileSync(join(videoDir, 'lead.txt'), lead.toFixed(3));
+writeFileSync(join(videoDir, 'filter.txt'), filter);
+for (const w of waits) {
+  console.log(`  live wait ${(w.to - w.from).toFixed(1)} s shown in ${w.slot} s`);
+}
+const length = realEnd - saved / 1000;
+if (length > end - start + 0.3) console.warn(`  segment runs ${length.toFixed(1)} s, planned ${end - start} s`);
+console.log(`segment ${segment}: done, lead ${lead.toFixed(3)} s, length ${length.toFixed(1)} s`);
