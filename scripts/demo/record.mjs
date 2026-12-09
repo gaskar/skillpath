@@ -3,7 +3,8 @@
 //   node scripts/demo/record.mjs <offline|timeout|badjson> <base-url> <video-dir>
 //
 // Normally run by scripts/demo/record.sh, which starts the matching server (fresh database,
-// port 3100) and sets PLAYWRIGHT_MODULE to the global playwright install. Tooling only; the
+// port 3100) and sets PLAYWRIGHT_MODULE to the global playwright install. To run it directly,
+// set it yourself: PLAYWRIGHT_MODULE="$(npm root -g)/playwright" node scripts/demo/record.mjs ... Tooling only; the
 // app itself has no JavaScript build. Scene times match docs/demo-script.md: each scene starts
 // at its offset from the start of the video and the segment ends at its end time.
 //
@@ -14,6 +15,10 @@ import { createRequire } from 'node:module';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+if (!process.env.PLAYWRIGHT_MODULE) {
+  console.error('PLAYWRIGHT_MODULE is not set; use PLAYWRIGHT_MODULE="$(npm root -g)/playwright"');
+  process.exit(2);
+}
 const require = createRequire(process.env.PLAYWRIGHT_MODULE + '/');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE);
 

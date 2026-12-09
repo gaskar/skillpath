@@ -230,7 +230,7 @@ git log --oneline -- .worklog/README.md
 wc -l .worklog/README.md
 grep -c "Delete this example" .worklog/README.md
 # Scrub: no home paths, emails or keys in tracked files (review any hit)
-git grep -nE '/[U]sers/|/home/[a-z]|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}|sk-[a]nt' -- . ':!Cargo.lock'
+git grep -nE '/[U]sers/|/home/[a-z]|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}|sk-[a]nt|ANTHROPIC_API_KEY[=][A-Za-z0-9]' -- . ':!Cargo.lock'
 # Crate metadata: description, license and rust_version are set
 cargo metadata --no-deps --format-version 1 | grep -o '"description":[^,]*\|"license":[^,]*\|"rust_version":[^,]*'
 # No README markers for unbuilt features (expect no output)
@@ -250,9 +250,11 @@ These steps need a person and were not done by the overnight agent run:
    narration in the file.
 2. Upload the video (YouTube, Vimeo or Loom) and replace the video link under [Links](#links)
    with the hosted URL.
-3. Try the live key: `ANTHROPIC_API_KEY=... cargo leptos serve` (exported in the shell, never in a
-   file), open a path step and check an `agent` note, grade an explanation, and ask the Tutor a
-   question to see tool rows and an `agent` answer.
+3. Try the live key. Read it without echo and export it (it stays out of shell history and
+   files), then serve:
+   `read -s ANTHROPIC_API_KEY && export ANTHROPIC_API_KEY && cargo leptos serve`. Open a path
+   step and check an `agent` note, grade an explanation, and ask the Tutor a question to see
+   tool rows and an `agent` answer.
 4. If you submit Claude Code session logs, export them yourself and scrub local paths, emails
    and account IDs first (run the scrub grep above over the exported files).
 5. Run the pre-submit checklist, push, and submit the form on the challenge page with stack

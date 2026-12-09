@@ -16,19 +16,21 @@ is read once at startup. Each runs from a scratch directory with a fresh `skillp
 starts from the seeded Sam profile, on port 3100:
 
 ```sh
-cargo leptos build --release            # once
-# 1. offline (0:00-2:20): no environment variables
-target/release/skillpath
+cargo leptos build --release            # once, from the repo root
+REPO="$PWD"; WORK="$(mktemp -d)"; cp Cargo.toml skills.json "$WORK"; cd "$WORK"
+export LEPTOS_OUTPUT_NAME=skillpath LEPTOS_SITE_ROOT="$REPO/target/site" \
+  LEPTOS_SITE_PKG_DIR=pkg LEPTOS_SITE_ADDR=127.0.0.1:3100 LEPTOS_ENV=PROD
+# 1. offline (0:00-2:20): no key, no fault
+rm -f skillpath.db*; "$REPO/target/release/skillpath"
 # 2. timeout fallback (2:20-2:40)
-AGENT_FAULT=timeout target/release/skillpath
+rm -f skillpath.db*; AGENT_FAULT=timeout "$REPO/target/release/skillpath"
 # 3. bad-JSON fallback (2:40-2:58)
-AGENT_FAULT=badjson target/release/skillpath
+rm -f skillpath.db*; AGENT_FAULT=badjson "$REPO/target/release/skillpath"
 ```
 
-`scripts/demo/record.sh` does all of this (with `LEPTOS_SITE_ADDR=127.0.0.1:3100` and
-`LEPTOS_SITE_ROOT` pointing at `target/site`), records each run, and joins them into one MP4.
-For a live run by hand, `cargo leptos serve` in an empty directory with a copy of
-`Cargo.toml` and `skills.json` works the same way on port 3000.
+Stop each server (Ctrl+C) before starting the next. `scripts/demo/record.sh` does all of this
+with the same environment variables, records each run, and joins them into one MP4. Running
+from the scratch directory keeps the repo's own `skillpath.db` untouched.
 
 The demo deliberately uses a Stack goal and slash commands with graph ids. A free-text Project
 goal such as "Rust web API with axum" needs the live agent to map it onto graph skills; offline
