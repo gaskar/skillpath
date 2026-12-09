@@ -2290,6 +2290,7 @@ async fn store_message(app: &App, text: &str, context: Option<usize>) -> i64 {
         text: text.to_string(),
         context,
         command: None,
+        waiting: false,
     };
     let body = serde_json::to_string(&item).expect("json");
     app.db
@@ -2736,6 +2737,16 @@ fn out_of_date_proposals_are_rechecked() {
         let before = proposal_ids(&app).await.len();
         decide(&app, RECHECK, ids[1], "/").await;
         assert_eq!(proposal_ids(&app).await.len(), before);
+        // No fresh card, so the old one is not marked re-checked.
+        assert_eq!(
+            app.db
+                .proposal(ids[1])
+                .await
+                .expect("p")
+                .expect("p")
+                .decision,
+            None
+        );
         let last = thread(&app).await.pop().expect("answer").1;
         assert!(
             matches!(last, ItemView::Agent { ref text, .. } if text.contains("no longer applies to path v2")),
@@ -2992,5 +3003,186 @@ fn the_thread_survives_a_restart() {
             after[3].proposal.as_ref().and_then(|p| p.decision),
             Some(skillpath::db::Decision::Accepted(2))
         );
+    });
+}
+
+// Review fixes: one version per proposal, even for racing Accepts.
+#[test]
+fn racing_accepts_create_one_version() {
+    run(async {
+        let app = Arc::new(app().await);
+        say(&app, "/remove-gap concept:ownership", "/").await;
+        let id = proposal_ids(&app).await[0];
+        let a = tokio::spawn({
+            let app = app.clone();
+            async move { decide(&app, ACCEPT, id, "/").await.location().to_string() }
+        });
+        let b = tokio::spawn({
+            let app = app.clone();
+            async move { decide(&app, ACCEPT, id, "/").await.location().to_string() }
+        });
+        let mut locations = [a.await.expect("a"), b.await.expect("b")];
+        locations.sort();
+        assert_eq!(locations[0], "/?tutor=open&chat=invalid");
+        assert_eq!(locations[1], "/?tutor=open&created=2");
+        assert_eq!(versions(&app, 1).await, 2);
+        // Again later: refused, still one version.
+        decide(&app, ACCEPT, id, "/")
+            .await
+            .assert_redirect("/?tutor=open&chat=invalid");
+        assert_eq!(versions(&app, 1).await, 2);
+    });
+}
+
+// INV-4: a question whose stream never ran shows "No reply yet." with Retry.
+#[test]
+fn an_unstreamed_question_offers_retry() {
+    run(async {
+        let app = app().await;
+        let msg = store_message(&app, "what is a borrow?", None).await;
+        let page = get(&app.router, "/", None).await;
+        assert!(page.text().contains("No reply yet."));
+        assert!(
+            page.body
+                .contains(r#"<form action="/api/retry_message" method="post""#)
+        );
+        post(
+            &app.router,
+            RETRY_MESSAGE,
+            &[("msg", msg.to_string()), ("next", "/".into())],
+            None,
+        )
+        .await
+        .assert_redirect("/?tutor=open");
+        let page = get(&app.router, "/", None).await;
+        assert!(!page.text().contains("No reply yet."));
+        assert!(
+            matches!(thread(&app).await.pop().expect("reply").1, ItemView::Agent { reply_to: Some(m), .. } if m == msg)
+        );
+    });
+}
+
+// Retry runs only for a plain message whose latest reply failed; a stream on a slash command
+// is `done` only.
+#[test]
+fn retry_and_stream_only_for_unanswered_questions() {
+    run(async {
+        let (model, tutor) = scripted(vec![answers(CHAT_ANSWER)]);
+        let app = agent_app(tutor).await;
+        let msg = store_message(&app, "why is `a` unusable", None).await;
+        let failure = ItemView::Failure {
+            text: "graph answer".into(),
+            cites: Vec::new(),
+            notice: skillpath::web::Notice::Timeout,
+            msg,
+            answered: false,
+        };
+        app.db
+            .append_chat_item(
+                1,
+                "failure",
+                &serde_json::to_string(&failure).expect("json"),
+            )
+            .await
+            .expect("append");
+        let fields = [("msg", msg.to_string()), ("next", "/".to_string())];
+        let retry = || post(&app.router, RETRY_MESSAGE, &fields, None);
+        retry().await.assert_redirect("/?tutor=open");
+        let count = thread(&app).await.len();
+        retry().await.assert_redirect("/?tutor=open&chat=invalid");
+        assert_eq!(thread(&app).await.len(), count);
+        assert_eq!(model.requests().len(), 1);
+        // The failure card loses its Retry; `/retry` finds nothing to run. (Rendering the page
+        // asks the agent for the step note, so count chat turns from here.)
+        let page = get(&app.router, "/", None).await;
+        assert!(
+            !page
+                .body
+                .contains(r#"<form action="/api/retry_message" method="post""#)
+        );
+        let before = model.requests().len();
+        say(&app, "/retry", "/").await;
+        assert!(
+            matches!(thread(&app).await.pop().expect("answer").1, ItemView::Agent { ref text, .. } if text.contains("no failed agent turn"))
+        );
+        assert_eq!(model.requests().len(), before);
+        // A slash-command message never streams a turn.
+        say(&app, "/quiz 1", "/").await;
+        let command = thread(&app)
+            .await
+            .into_iter()
+            .rev()
+            .find(|(_, i)| matches!(i, ItemView::User { .. }))
+            .expect("user")
+            .0;
+        let stream = get(&app.router, &format!("/chat/stream/{command}"), None).await;
+        assert_eq!(events_names(&stream.body), ["done"]);
+        assert_eq!(model.requests().len(), before);
+    });
+}
+
+// The change note shows for one step only; chat posts drop other pages' flash codes.
+#[test]
+fn change_note_only_for_one_step_and_flash_codes_drop() {
+    run(async {
+        let app = app().await;
+        say(&app, "/remove-gap concept:ownership", "/").await;
+        let id = proposal_ids(&app).await[0];
+        decide(&app, ACCEPT, id, "/")
+            .await
+            .assert_redirect("/?tutor=open&created=2");
+        post(
+            &app.router,
+            ADD_GAP,
+            &[("gap", "concept:ownership".into())],
+            None,
+        )
+        .await
+        .assert_redirect("/gaps?created=3");
+        let one = get(&app.router, "/path/versions?from=1&to=2", None).await;
+        assert!(one.body.contains(r#"data-slot="change-note""#));
+        let range = get(&app.router, "/path/versions?from=1&to=3", None).await;
+        assert!(!range.body.contains(r#"data-slot="change-note""#));
+        say(
+            &app,
+            "/quiz 1",
+            "/path/steps/1/check?result=correct&error=server",
+        )
+        .await
+        .assert_redirect("/path/steps/1/check?tutor=open");
+        say(&app, "/quiz 1", "/path/versions?from=1&to=2&saved=1")
+            .await
+            .assert_redirect("/path/versions?from=1&to=2&tutor=open");
+    });
+}
+
+// A quiz answers once, even for racing posts.
+#[test]
+fn racing_quiz_answers_store_one() {
+    run(async {
+        let app = Arc::new(app().await);
+        say(&app, "/quiz 1", "/").await;
+        let quiz = last_item(&app, "quiz").await;
+        let post_once = |app: Arc<App>| async move {
+            post(
+                &app.router,
+                QUIZ,
+                &[
+                    ("item", quiz.to_string()),
+                    ("choice", "0".into()),
+                    ("next", "/".into()),
+                ],
+                None,
+            )
+            .await
+            .location()
+            .to_string()
+        };
+        let a = tokio::spawn(post_once(app.clone()));
+        let b = tokio::spawn(post_once(app.clone()));
+        let mut locations = [a.await.expect("a"), b.await.expect("b")];
+        locations.sort();
+        assert_eq!(locations, ["/?tutor=open", "/?tutor=open&chat=invalid"]);
+        assert_eq!(app.db.load_evidence(1).await.expect("log").len(), 1);
     });
 }

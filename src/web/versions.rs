@@ -177,7 +177,9 @@ mod server {
             None => None,
         };
         let change_note = match &diff {
-            Some(d) => state.db.change_note(sel.id, d.to).await?,
+            // Only for one step: a range spans several changes.
+            Some(d) if d.from + 1 == d.to => state.db.change_note(sel.id, d.to).await?,
+            Some(_) => None,
             None => None,
         };
         let versions = history

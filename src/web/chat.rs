@@ -118,6 +118,10 @@ pub enum ItemView {
         text: String,
         context: Option<ContextChip>,
         command: Option<String>,
+        /// A question with no reply that is not being answered now (its stream never ran):
+        /// shown with Retry. Set when the thread is loaded.
+        #[serde(default)]
+        waiting: bool,
     },
     /// A Tutor answer: from the agent, or from the graph.
     Agent {
@@ -182,6 +186,9 @@ pub enum ItemView {
         cites: Vec<CiteChip>,
         notice: Notice,
         msg: i64,
+        /// A later retry answered the message: no Retry. Set when the thread is loaded.
+        #[serde(default)]
+        answered: bool,
     },
 }
 
@@ -255,8 +262,9 @@ pub struct PaletteData {
 }
 
 /// A redirect target from a posted `next`: a local path (with its query) or `/`. Drops the
-/// one-shot `tutor`, `say`, `chat` and `created` parameters, then adds `tutor=open` and the
-/// given flash parameters.
+/// one-shot parameters (the entry action, the pre-fill and every page's flash codes), keeping
+/// navigation such as `step`, `from`, `to` and `q`, then adds `tutor=open` and the given
+/// flash parameters.
 pub fn back_to(next: &str, extra: &[(&str, String)]) -> String {
     let next = next.trim();
     let local = next.starts_with('/')
@@ -270,7 +278,18 @@ pub fn back_to(next: &str, extra: &[(&str, String)]) -> String {
         .filter(|p| !p.is_empty())
         .filter(|p| {
             let key = p.split('=').next().unwrap_or("");
-            !matches!(key, "tutor" | "say" | "chat" | "created")
+            !matches!(
+                key,
+                "tutor"
+                    | "say"
+                    | "chat"
+                    | "created"
+                    | "error"
+                    | "result"
+                    | "saved"
+                    | "new"
+                    | "invalid"
+            )
         })
         .map(str::to_string)
         .collect();
@@ -302,7 +321,7 @@ pub mod server {
     use crate::progress::{Evidence, StepState, derive_states};
     use crate::web::Source;
     use crate::web::server::{
-        AppError, AppState, Commit, Selected, commit_version, reload_history, selected_from,
+        AppError, AppState, Selected, is_unique_violation, reload_history, selected_from,
         tutor_context,
     };
 
@@ -364,6 +383,25 @@ pub mod server {
                 _ => None,
             })
             .collect();
+        // Messages with a successful reply, and messages with any reply.
+        let replied: HashSet<i64> = items
+            .iter()
+            .filter_map(|(_, item)| match item {
+                ItemView::Agent {
+                    reply_to: Some(m), ..
+                } => Some(*m),
+                _ => None,
+            })
+            .collect();
+        let any_reply: HashSet<i64> = items
+            .iter()
+            .filter_map(|(_, item)| item.reply_to())
+            .collect();
+        let running: HashSet<i64> = state
+            .running
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
         Ok(items
             .into_iter()
             .map(|(row, mut item)| {
@@ -385,6 +423,19 @@ pub mod server {
                         }
                     }
                     ItemView::Quiz { answered: a, .. } => *a = answered.contains(&row.id),
+                    ItemView::User {
+                        text,
+                        command: None,
+                        waiting,
+                        ..
+                    } => {
+                        *waiting = !text.trim_start().starts_with('/')
+                            && !any_reply.contains(&row.id)
+                            && !running.contains(&row.id);
+                    }
+                    ItemView::Failure {
+                        msg, answered: a, ..
+                    } => *a = replied.contains(msg),
                     _ => {}
                 }
                 Loaded {
@@ -554,6 +605,7 @@ pub mod server {
                 text: text.to_string(),
                 context: chip.as_ref().map(|(_, c)| c.clone()),
                 command,
+                waiting: false,
             },
         )
         .await?;
@@ -608,6 +660,9 @@ pub mod server {
             return Ok(false);
         };
         let items = load(state, sel).await?;
+        if !needs_answer(&items, msg) {
+            return Ok(false);
+        }
         let Some((ctx, turn)) = prepare(state, sel, &items, msg).await? else {
             return Ok(false);
         };
@@ -620,7 +675,7 @@ pub mod server {
     async fn retry_last(state: &AppState, sel: &Selected) -> Result<(), AppError> {
         let items = load(state, sel).await?;
         let failed = items.iter().rev().find_map(|l| match &l.item {
-            ItemView::Failure { msg, .. } => Some(*msg),
+            ItemView::Failure { msg, .. } if needs_answer(&items, *msg) => Some(*msg),
             _ => None,
         });
         match failed {
@@ -664,6 +719,7 @@ pub mod server {
                 cites,
                 notice,
                 msg,
+                answered: false,
             },
             None => ItemView::Agent {
                 text: reply.text.clone(),
@@ -683,12 +739,28 @@ pub mod server {
         Ok(last)
     }
 
-    /// Whether `msg` is one of the loaded user messages with no reply yet.
-    pub fn pending(items: &[Loaded], msg: i64) -> bool {
-        let is_user = items
-            .iter()
-            .any(|l| l.id == msg && matches!(l.item, ItemView::User { .. }));
-        is_user && !items.iter().any(|l| l.item.reply_to() == Some(msg))
+    /// The latest answer to the user message `msg`: an agent or graph answer, or a failure.
+    fn latest_reply(items: &[Loaded], msg: i64) -> Option<&ItemView> {
+        items.iter().rev().map(|l| &l.item).find(|item| match item {
+            ItemView::Agent { reply_to, .. } => *reply_to == Some(msg),
+            ItemView::Failure { msg: m, .. } => *m == msg,
+            _ => false,
+        })
+    }
+
+    /// Whether `msg` is a plain-text (not slash-command) user message whose latest reply is
+    /// missing or a failure: the only messages a turn, a stream or Retry may run for.
+    pub fn needs_answer(items: &[Loaded], msg: i64) -> bool {
+        let plain = items.iter().any(|l| {
+            l.id == msg
+                && matches!(&l.item, ItemView::User { text, command: None, .. }
+                    if !text.trim_start().starts_with('/'))
+        });
+        plain
+            && matches!(
+                latest_reply(items, msg),
+                None | Some(ItemView::Failure { .. })
+            )
     }
 
     /// The version event for the path version `n`, created from version `n - 1`.
@@ -748,61 +820,58 @@ pub mod server {
         }
     }
 
-    /// Accept: appends the path version through `commit_version` (INV-1, INV-7), records the
-    /// decision and adds the version event to the thread.
+    /// Accept: appends one path version (INV-1, INV-7), records the decision and adds the
+    /// version event to the thread. Under the claim the proposal is read again and the
+    /// history reloaded, so it applies only to the exact version it was dry-run on; a version
+    /// number taken meanwhile means the path moved on (`stale`), never a re-applied edit.
     pub async fn accept(state: &AppState, sel: Selected, id: &str) -> Result<Decided, AppError> {
         let p = match pending_proposal(state, &sel, id).await? {
             Ok(p) => p,
             Err(code) => return Ok(Decided::Code(code)),
         };
-        if p.base_version != sel.history.current().number {
-            return Ok(Decided::Code("stale"));
-        }
         let Some(_claim) = Claim::take(&state.running, -p.id) else {
             return Ok(Decided::Code("invalid"));
         };
-        let (db, pid) = (&state.db, sel.id);
-        let outcome = match &p.edit {
-            PathEdit::ChangeGoal(goal) => {
-                let mut profile = sel.profile.clone();
-                profile.goal = goal.clone();
-                let profile = &profile;
-                commit_version(
-                    &state.graph,
-                    profile,
-                    sel.history.clone(),
-                    &p.edit,
-                    || Box::pin(reload_history(state, pid)),
-                    |version| {
-                        Box::pin(async move { db.save_profile(pid, profile, Some(&version)).await })
-                    },
-                )
-                .await?
-            }
-            _ => {
-                commit_version(
-                    &state.graph,
-                    &sel.profile,
-                    sel.history.clone(),
-                    &p.edit,
-                    || Box::pin(reload_history(state, pid)),
-                    |version| Box::pin(async move { db.append_version(pid, &version).await }),
-                )
-                .await?
-            }
+        let p = match pending_proposal(state, &sel, id).await? {
+            Ok(p) => p,
+            Err(code) => return Ok(Decided::Code(code)),
         };
-        match outcome {
-            Commit::Created(n) => {
+        let Some((mut profile, mut history)) = state.db.load_profile(&state.graph, sel.id).await?
+        else {
+            return Ok(Decided::Code("invalid"));
+        };
+        if p.base_version != history.current().number {
+            return Ok(Decided::Code("stale"));
+        }
+        if let PathEdit::ChangeGoal(goal) = &p.edit {
+            profile.goal = goal.clone();
+        }
+        let version = match history.apply(&state.graph, &profile, &p.edit) {
+            Ok(version) => version.clone(),
+            Err(_) => return Ok(Decided::Code("stale")),
+        };
+        let n = version.number;
+        let stored = match &p.edit {
+            PathEdit::ChangeGoal(_) => {
                 state
                     .db
-                    .append_decision(p.id, Decision::Accepted(n))
-                    .await?;
-                let event = version_event(state, &sel, n).await?;
-                store(state, sel.id, &event).await?;
-                Ok(Decided::Created(n))
+                    .save_profile(sel.id, &profile, Some(&version))
+                    .await
             }
-            Commit::Rejected(_) | Commit::Conflict => Ok(Decided::Code("stale")),
+            _ => state.db.append_version(sel.id, &version).await,
+        };
+        match stored {
+            Ok(()) => {}
+            Err(err) if is_unique_violation(&err) => return Ok(Decided::Code("stale")),
+            Err(err) => return Err(err.into()),
         }
+        state
+            .db
+            .append_decision(p.id, Decision::Accepted(n))
+            .await?;
+        let event = version_event(state, &sel, n).await?;
+        store(state, sel.id, &event).await?;
+        Ok(Decided::Created(n))
     }
 
     /// Reject: records the decision; the path is unchanged.
@@ -832,6 +901,7 @@ pub mod server {
         match chat::propose(&ctx, p.edit.clone(), note) {
             Ok(fresh) => {
                 store_proposal(state, sel.id, &fresh).await?;
+                state.db.append_decision(p.id, Decision::Rechecked).await?;
             }
             Err(why) => {
                 let answer = chat::graph_answer(
@@ -842,7 +912,6 @@ pub mod server {
                 store(state, sel.id, &answer).await?;
             }
         }
-        state.db.append_decision(p.id, Decision::Rechecked).await?;
         Ok(Decided::Done)
     }
 
@@ -855,6 +924,11 @@ pub mod server {
         choice: &str,
     ) -> Result<Decided, AppError> {
         let Ok(item) = item.trim().parse::<i64>() else {
+            return Ok(Decided::Code("invalid"));
+        };
+        // Claimed by its chat item id: item ids are unique across messages and quizzes, and
+        // proposals claim negative ids, so no key collides. `answered` is read under it.
+        let Some(_claim) = Claim::take(&state.running, item) else {
             return Ok(Decided::Code("invalid"));
         };
         let items = load(state, sel).await?;
@@ -1040,13 +1114,13 @@ pub mod server {
             return Ok(None);
         };
         let sel = selected_from(state, jar).await?;
-        let items = load(state, &sel).await?;
-        if !pending(&items, msg) {
-            return Ok(None);
-        }
         let Some(_claim) = Claim::take(&state.running, msg) else {
             return Ok(None);
         };
+        let items = load(state, &sel).await?;
+        if !needs_answer(&items, msg) {
+            return Ok(None);
+        }
         let Some((ctx, turn)) = prepare(state, &sel, &items, msg).await? else {
             return Ok(None);
         };
@@ -1464,6 +1538,7 @@ fn ItemRow(item: ThreadItem) -> impl IntoView {
             text,
             context,
             command,
+            waiting,
         } => view! {
             <div class="ml-8 space-y-1">
                 <div class="flex min-w-0 flex-wrap items-center justify-end gap-1.5 text-[11px] text-muted-foreground">
@@ -1474,6 +1549,7 @@ fn ItemRow(item: ThreadItem) -> impl IntoView {
                 <p class="whitespace-pre-wrap break-words rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground">
                     {text}
                 </p>
+                {waiting.then(|| view! { <NoReply msg=id/> })}
             </div>
         }
         .into_any(),
@@ -1582,7 +1658,9 @@ fn ItemRow(item: ThreadItem) -> impl IntoView {
             cites,
             notice,
             msg,
-        } => view! { <FailureCard text=text cites=cites notice=notice msg=msg time=time/> }.into_any(),
+            answered,
+        } => view! { <FailureCard text=text cites=cites notice=notice msg=msg answered=answered time=time/> }
+            .into_any(),
     };
     view! { <li class="list-none">{body}</li> }
 }
@@ -1807,6 +1885,7 @@ fn FailureCard(
     cites: Vec<CiteChip>,
     notice: Notice,
     msg: i64,
+    answered: bool,
     time: String,
 ) -> impl IntoView {
     let actions = expect_context::<Actions>();
@@ -1821,10 +1900,33 @@ fn FailureCard(
             <p class="whitespace-pre-wrap break-words text-sm">{crate::ui::inline_code(text)}</p>
             <Cites cites=cites/>
             <Alert variant="warning">{notice.message()}</Alert>
+            {(!answered)
+                .then(|| {
+                    view! {
+                        <ActionForm action=actions.retry_message>
+                            <input type="hidden" name="msg" value=msg.to_string()/>
+                            <input type="hidden" name="next" value=next/>
+                            <Button variant=ButtonVariant::Outline size=ButtonSize::Sm>"Retry"</Button>
+                        </ActionForm>
+                    }
+                })}
+        </div>
+    }
+    .into_any()
+}
+
+/// A question whose reply never arrived (its stream did not run): Retry runs the turn.
+#[component]
+fn NoReply(msg: i64) -> impl IntoView {
+    let actions = expect_context::<Actions>();
+    let next = here();
+    view! {
+        <div class="flex items-center justify-end gap-2" data-slot="no-reply">
+            <span class="text-[11px] text-muted-foreground">"No reply yet."</span>
             <ActionForm action=actions.retry_message>
                 <input type="hidden" name="msg" value=msg.to_string()/>
                 <input type="hidden" name="next" value=next/>
-                <Button variant=ButtonVariant::Outline size=ButtonSize::Sm>"Retry"</Button>
+                <Button variant=ButtonVariant::Outline size=ButtonSize::Xs>"Retry"</Button>
             </ActionForm>
         </div>
     }

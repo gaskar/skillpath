@@ -476,7 +476,7 @@ pub mod server {
         Conflict,
     }
 
-    fn is_unique_violation(err: &DbError) -> bool {
+    pub fn is_unique_violation(err: &DbError) -> bool {
         matches!(err, DbError::Sqlx(sqlx::Error::Database(e)) if e.is_unique_violation())
     }
 
